@@ -28,12 +28,25 @@
             android:id="@+id/widget_next_prayer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="#26FFFFFF"
-            android:paddingHorizontal="10dp"
+            android:background="@drawable/widget_badge_bg"
+            android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
             android:text="القادمة: --"
             android:textColor="#FDE68A"
-            android:textSize="12sp"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_refresh_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_badge_bg"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="تحديث"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -41,7 +54,7 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginVertical="8dp"
-        android:background="#26FFFFFF" />
+        android:background="#062923" />
 
     <TextView
         android:id="@+id/widget_times_row1"

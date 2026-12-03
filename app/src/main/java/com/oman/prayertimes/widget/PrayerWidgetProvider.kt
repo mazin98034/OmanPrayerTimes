@@ -30,11 +30,9 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val storage = PrayerStorage(context)
-                val saved = storage.savedPrayerTimes.first()
-                for (appWidgetId in appWidgetIds) {
-                    val views = buildWidgetViews(context, saved)
-                    appWidgetManager.updateAppWidget(appWidgetId, views)
+                val saved = PrayerStorage(context).savedPrayerTimes.first()
+                for (id in appWidgetIds) {
+                    appWidgetManager.updateAppWidget(id, buildWidgetViews(context, saved, id))
                 }
             } finally {
                 pendingResult.finish()
@@ -44,12 +42,14 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+        if (intent.action == ACTION_MANUAL_REFRESH) {
             updateAllWidgets(context)
         }
     }
 
     companion object {
+        const val ACTION_MANUAL_REFRESH = "com.oman.prayertimes.widget.ACTION_MANUAL_REFRESH"
+
         fun updateAllWidgets(context: Context, latestTimes: DailyPrayerTimes? = null) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, PrayerWidgetProvider::class.java)
@@ -58,14 +58,17 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
             CoroutineScope(Dispatchers.IO).launch {
                 val times = latestTimes ?: PrayerStorage(context).savedPrayerTimes.first()
-                val views = buildWidgetViews(context, times)
                 for (id in ids) {
-                    manager.updateAppWidget(id, views)
+                    manager.updateAppWidget(id, buildWidgetViews(context, times, id))
                 }
             }
         }
 
-        private fun buildWidgetViews(context: Context, saved: DailyPrayerTimes?): RemoteViews {
+        private fun buildWidgetViews(
+            context: Context,
+            saved: DailyPrayerTimes?,
+            widgetId: Int
+        ): RemoteViews {
             val wilayatName = OmanWilayatsRepository.wilayats
                 .find { it.id == saved?.wilayatId }?.nameAr ?: "مسقط"
 
@@ -92,19 +95,31 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     "العصر: ${TimeFormatHelper.to12HourArabic(saved.asr)}  |  المغرب: ${TimeFormatHelper.to12HourArabic(saved.maghrib)}  |  العشاء: ${TimeFormatHelper.to12HourArabic(saved.isha)}"
                 )
             } else {
-                views.setTextViewText(R.id.widget_next_prayer, "افتح التطبيق للتحديث")
+                views.setTextViewText(R.id.widget_next_prayer, "افتح التطبيق")
             }
 
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val pendingIntent = PendingIntent.getActivity(
+            val openPending = PendingIntent.getActivity(
                 context,
-                0,
+                widgetId,
                 openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_root, openPending)
+
+            val refreshIntent = Intent(context, PrayerWidgetProvider::class.java).apply {
+                action = ACTION_MANUAL_REFRESH
+            }
+            val refreshPending = PendingIntent.getBroadcast(
+                context,
+                widgetId + 5000,
+                refreshIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPending)
+
             return views
         }
 

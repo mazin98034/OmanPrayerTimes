@@ -3,8 +3,8 @@ package com.oman.prayertimes
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import com.oman.prayertimes.ui.screens.PrayerAppScreen
+import com.oman.prayertimes.widget.PrayerWidgetProvider
 import com.oman.prayertimes.worker.DailyPrayerSyncWorker
 
 class MainActivity : ComponentActivity() {
@@ -12,9 +12,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DailyPrayerSyncWorker.scheduleDailySync(this)
         setContent {
-            MaterialTheme {
-                PrayerAppScreen()
-            }
+            PrayerAppScreen()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PrayerWidgetProvider.updateAllWidgets(this)
     }
 }
