@@ -5,6 +5,7 @@ import androidx.work.*
 import com.oman.prayertimes.data.local.PrayerStorage
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
 import com.oman.prayertimes.data.remote.MaraPrayerScraper
+import com.oman.prayertimes.notifications.PrayerNotificationHelper
 import com.oman.prayertimes.widget.PrayerWidgetProvider
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -26,8 +27,10 @@ class DailyPrayerSyncWorker(
         val result = scraper.fetchPrayerTimes(wilayat)
         return if (result.isSuccess) {
             result.getOrNull()?.let {
-                storage.savePrayerTimes(it)
+                val updated = it.copy(wilayatId = wilayat.id)
+                storage.savePrayerTimes(updated)
                 PrayerWidgetProvider.updateAllWidgets(applicationContext)
+                PrayerNotificationHelper.scheduleAllPrayers(applicationContext, updated)
             }
             Result.success()
         } else {

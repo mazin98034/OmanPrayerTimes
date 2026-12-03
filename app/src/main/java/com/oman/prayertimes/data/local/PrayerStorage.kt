@@ -10,10 +10,11 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore by preferencesDataStore(name = "oman_prayer_prefs")
 
 class PrayerStorage(private val context: Context) {
+
     companion object {
         val KEY_WILAYAT_ID = stringPreferencesKey("wilayat_id")
-        val KEY_GREGORIAN = stringPreferencesKey("date_gregorian")
-        val KEY_HIJRI = stringPreferencesKey("date_hijri")
+        val KEY_DATE_GREG = stringPreferencesKey("date_greg")
+        val KEY_DATE_HIJRI = stringPreferencesKey("date_hijri")
         val KEY_FAJR = stringPreferencesKey("fajr")
         val KEY_SUNRISE = stringPreferencesKey("sunrise")
         val KEY_DHUHR = stringPreferencesKey("dhuhr")
@@ -23,13 +24,53 @@ class PrayerStorage(private val context: Context) {
         val KEY_LAST_UPDATED = longPreferencesKey("last_updated")
         val KEY_AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val KEY_SOURCE_STATUS = stringPreferencesKey("source_status")
+
+        // إعدادات تنبيهات الأذان
+        val KEY_NOTIF_ENABLED = booleanPreferencesKey("notif_enabled")
+        val KEY_NOTIF_SOUND_TYPE = stringPreferencesKey("notif_sound_type") // DEFAULT, ALARM, SILENT
+        val KEY_NOTIF_DURATION_MIN = intPreferencesKey("notif_duration_min") // 0 = يدوي، 1، 5، 15، 30
+        val KEY_NOTIF_FAJR = booleanPreferencesKey("notif_fajr")
+        val KEY_NOTIF_DHUHR = booleanPreferencesKey("notif_dhuhr")
+        val KEY_NOTIF_ASR = booleanPreferencesKey("notif_asr")
+        val KEY_NOTIF_MAGHRIB = booleanPreferencesKey("notif_maghrib")
+        val KEY_NOTIF_ISHA = booleanPreferencesKey("notif_isha")
     }
+
+    val savedPrayerTimes: Flow<DailyPrayerTimes?> = context.dataStore.data.map { prefs ->
+        val fajr = prefs[KEY_FAJR] ?: return@map null
+        DailyPrayerTimes(
+            wilayatId = prefs[KEY_WILAYAT_ID] ?: "muscat",
+            dateGregorian = prefs[KEY_DATE_GREG] ?: "",
+            dateHijri = prefs[KEY_DATE_HIJRI] ?: "",
+            fajr = fajr,
+            sunrise = prefs[KEY_SUNRISE] ?: "",
+            dhuhr = prefs[KEY_DHUHR] ?: "",
+            asr = prefs[KEY_ASR] ?: "",
+            maghrib = prefs[KEY_MAGHRIB] ?: "",
+            isha = prefs[KEY_ISHA] ?: "",
+            lastUpdated = prefs[KEY_LAST_UPDATED] ?: 0L,
+            sourceStatus = prefs[KEY_SOURCE_STATUS] ?: "غير معروف"
+        )
+    }
+
+    val autoSyncEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_AUTO_SYNC] ?: true
+    }
+
+    val notifEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_ENABLED] ?: true }
+    val notifSoundType: Flow<String> = context.dataStore.data.map { it[KEY_NOTIF_SOUND_TYPE] ?: "DEFAULT" }
+    val notifDurationMin: Flow<Int> = context.dataStore.data.map { it[KEY_NOTIF_DURATION_MIN] ?: 5 }
+    val notifFajr: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_FAJR] ?: true }
+    val notifDhuhr: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_DHUHR] ?: true }
+    val notifAsr: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_ASR] ?: true }
+    val notifMaghrib: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_MAGHRIB] ?: true }
+    val notifIsha: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_ISHA] ?: true }
 
     suspend fun savePrayerTimes(times: DailyPrayerTimes) {
         context.dataStore.edit { prefs ->
             prefs[KEY_WILAYAT_ID] = times.wilayatId
-            prefs[KEY_GREGORIAN] = times.dateGregorian
-            prefs[KEY_HIJRI] = times.dateHijri
+            prefs[KEY_DATE_GREG] = times.dateGregorian
+            prefs[KEY_DATE_HIJRI] = times.dateHijri
             prefs[KEY_FAJR] = times.fajr
             prefs[KEY_SUNRISE] = times.sunrise
             prefs[KEY_DHUHR] = times.dhuhr
@@ -41,26 +82,31 @@ class PrayerStorage(private val context: Context) {
         }
     }
 
-    val savedPrayerTimes: Flow<DailyPrayerTimes?> = context.dataStore.data.map { prefs ->
-        val fajr = prefs[KEY_FAJR] ?: return@map null
-        DailyPrayerTimes(
-            wilayatId = prefs[KEY_WILAYAT_ID] ?: "muscat",
-            dateGregorian = prefs[KEY_GREGORIAN] ?: "",
-            dateHijri = prefs[KEY_HIJRI] ?: "",
-            fajr = fajr,
-            sunrise = prefs[KEY_SUNRISE] ?: "06:34",
-            dhuhr = prefs[KEY_DHUHR] ?: "12:02",
-            asr = prefs[KEY_ASR] ?: "15:01",
-            maghrib = prefs[KEY_MAGHRIB] ?: "17:21",
-            isha = prefs[KEY_ISHA] ?: "18:38",
-            lastUpdated = prefs[KEY_LAST_UPDATED] ?: 0L,
-            sourceStatus = prefs[KEY_SOURCE_STATUS] ?: "غير معروف"
-        )
-    }
-
     suspend fun setAutoSync(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_AUTO_SYNC] = enabled }
+        context.dataStore.edit { prefs -> prefs[KEY_AUTO_SYNC] = enabled }
     }
 
-    val autoSyncEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_SYNC] ?: true }
+    suspend fun setNotifEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_NOTIF_ENABLED] = enabled }
+    }
+
+    suspend fun setNotifSoundType(type: String) {
+        context.dataStore.edit { it[KEY_NOTIF_SOUND_TYPE] = type }
+    }
+
+    suspend fun setNotifDurationMin(minutes: Int) {
+        context.dataStore.edit { it[KEY_NOTIF_DURATION_MIN] = minutes }
+    }
+
+    suspend fun setPrayerNotifToggle(prayerKey: String, enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            when (prayerKey) {
+                "fajr" -> prefs[KEY_NOTIF_FAJR] = enabled
+                "dhuhr" -> prefs[KEY_NOTIF_DHUHR] = enabled
+                "asr" -> prefs[KEY_NOTIF_ASR] = enabled
+                "maghrib" -> prefs[KEY_NOTIF_MAGHRIB] = enabled
+                "isha" -> prefs[KEY_NOTIF_ISHA] = enabled
+            }
+        }
+    }
 }

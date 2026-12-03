@@ -2,6 +2,7 @@ package com.oman.prayertimes.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayat
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
 import com.oman.prayertimes.data.remote.MaraPrayerScraper
+import com.oman.prayertimes.notifications.PrayerNotificationHelper
 import com.oman.prayertimes.utils.LocationHelper
 import com.oman.prayertimes.utils.TimeFormatHelper
 import com.oman.prayertimes.widget.PrayerWidgetProvider
@@ -50,6 +52,15 @@ fun PrayerAppScreen() {
     val savedTimes by storage.savedPrayerTimes.collectAsState(initial = null)
     val autoSync by storage.autoSyncEnabled.collectAsState(initial = true)
 
+    val notifEnabled by storage.notifEnabled.collectAsState(initial = true)
+    val notifSoundType by storage.notifSoundType.collectAsState(initial = "DEFAULT")
+    val notifDurationMin by storage.notifDurationMin.collectAsState(initial = 5)
+    val notifFajr by storage.notifFajr.collectAsState(initial = true)
+    val notifDhuhr by storage.notifDhuhr.collectAsState(initial = true)
+    val notifAsr by storage.notifAsr.collectAsState(initial = true)
+    val notifMaghrib by storage.notifMaghrib.collectAsState(initial = true)
+    val notifIsha by storage.notifIsha.collectAsState(initial = true)
+
     var selectedTab by remember { mutableIntStateOf(0) }
     var currentWilayat by remember { mutableStateOf(OmanWilayatsRepository.wilayats.first()) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -63,6 +74,7 @@ fun PrayerAppScreen() {
             result.getOrNull()?.let {
                 val timesForWilayat = it.copy(wilayatId = wilayat.id)
                 storage.savePrayerTimes(timesForWilayat)
+                PrayerNotificationHelper.scheduleAllPrayers(context, timesForWilayat)
                 if (updateWidget) {
                     PrayerWidgetProvider.updateAllWidgets(context)
                 }
@@ -82,6 +94,16 @@ fun PrayerAppScreen() {
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            savedTimes?.let {
+                scope.launch { PrayerNotificationHelper.scheduleAllPrayers(context, it) }
+            }
+        }
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -94,13 +116,22 @@ fun PrayerAppScreen() {
         }
     }
 
-    // عند فتح التطبيق: استعادة آخر ولاية محفوظة أولاً ثم تحديث الموقع الجغرافي تلقائياً إذا كانت الصلاحية مفعلة
     LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val notifGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!notifGranted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
         val existing = storage.savedPrayerTimes.first()
         if (existing != null) {
             val restored = OmanWilayatsRepository.wilayats.find { it.id == existing.wilayatId }
                 ?: OmanWilayatsRepository.wilayats.first()
             currentWilayat = restored
+            PrayerNotificationHelper.scheduleAllPrayers(context, existing)
         }
 
         val hasFine = ContextCompat.checkSelfPermission(
@@ -119,7 +150,6 @@ fun PrayerAppScreen() {
         }
     }
 
-    // عداد تنازلي حي للصلاة القادمة وتحديث دوري للويدجت
     LaunchedEffect(savedTimes) {
         var tickCount = 0
         while (true) {
@@ -155,8 +185,8 @@ fun PrayerAppScreen() {
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.Sync, contentDescription = null) },
-                        label = { Text("التحديث") }
+                        icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                        label = { Text("الإعدادات") }
                     )
                 }
             }
@@ -192,12 +222,60 @@ fun PrayerAppScreen() {
                             )
                         }
                     )
-                    2 -> SyncSettingsTab(
+                    2 -> SyncAndAdhanSettingsTab(
+                        wilayat = currentWilayat,
                         times = savedTimes,
                         autoSync = autoSync,
                         isRefreshing = isRefreshing,
+                        notifEnabled = notifEnabled,
+                        soundType = notifSoundType,
+                        durationMin = notifDurationMin,
+                        fajrEnabled = notifFajr,
+                        dhuhrEnabled = notifDhuhr,
+                        asrEnabled = notifAsr,
+                        maghribEnabled = notifMaghrib,
+                        ishaEnabled = notifIsha,
                         onToggleAutoSync = { scope.launch { storage.setAutoSync(it) } },
-                        onManualSync = { refreshDataForWilayat(currentWilayat, updateWidget = true) }
+                        onManualSync = { refreshDataForWilayat(currentWilayat, updateWidget = true) },
+                        onToggleNotifEnabled = { enabled ->
+                            scope.launch {
+                                storage.setNotifEnabled(enabled)
+                                savedTimes?.let { PrayerNotificationHelper.scheduleAllPrayers(context, it) }
+                            }
+                        },
+                        onChangeSoundType = { type ->
+                            scope.launch {
+                                storage.setNotifSoundType(type)
+                            }
+                        },
+                        onChangeDurationMin = { mins ->
+                            scope.launch {
+                                storage.setNotifDurationMin(mins)
+                            }
+                        },
+                        onTogglePrayerNotif = { key, enabled ->
+                            scope.launch {
+                                storage.setPrayerNotifToggle(key, enabled)
+                                savedTimes?.let { PrayerNotificationHelper.scheduleAllPrayers(context, it) }
+                            }
+                        },
+                        onTestNotification = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                scope.launch {
+                                    PrayerNotificationHelper.showAdhanNotification(
+                                        context = context,
+                                        prayerName = nextPrayerName,
+                                        prayerTimeFormatted = TimeFormatHelper.to12HourArabic(savedTimes?.dhuhr ?: "12:01"),
+                                        wilayatName = currentWilayat.nameAr,
+                                        notifId = 999
+                                    )
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -427,13 +505,28 @@ fun WilayatSelectionTab(
 }
 
 @Composable
-fun SyncSettingsTab(
+fun SyncAndAdhanSettingsTab(
+    wilayat: OmanWilayat,
     times: DailyPrayerTimes?,
     autoSync: Boolean,
     isRefreshing: Boolean,
+    notifEnabled: Boolean,
+    soundType: String,
+    durationMin: Int,
+    fajrEnabled: Boolean,
+    dhuhrEnabled: Boolean,
+    asrEnabled: Boolean,
+    maghribEnabled: Boolean,
+    ishaEnabled: Boolean,
     onToggleAutoSync: (Boolean) -> Unit,
-    onManualSync: () -> Unit
+    onManualSync: () -> Unit,
+    onToggleNotifEnabled: (Boolean) -> Unit,
+    onChangeSoundType: (String) -> Unit,
+    onChangeDurationMin: (Int) -> Unit,
+    onTogglePrayerNotif: (String, Boolean) -> Unit,
+    onTestNotification: () -> Unit
 ) {
+    val tealPrimary = Color(0xFF0B5D51)
     val lastSyncFormatted = remember(times?.lastUpdated) {
         if (times?.lastUpdated != null && times.lastUpdated > 0L) {
             SimpleDateFormat("dd/MM/yyyy - hh:mm a", Locale("ar")).format(Date(times.lastUpdated))
@@ -442,33 +535,149 @@ fun SyncSettingsTab(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("حالة البيانات والتحديث", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("المصدر الرسمي: وزارة الأوقاف والشؤون الدينية (mara.gov.om)", fontSize = 14.sp)
-                Text("آخر تحديث: $lastSyncFormatted", fontSize = 14.sp, color = Color(0xFF0B5D51))
-                Text("حالة المصدر: ${times?.sourceStatus ?: "غير معروف"}", fontSize = 13.sp, color = Color(0xFF92400E))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        // بطاقة إعدادات تنبيهات الأذان
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("التحديث التلقائي اليومي في الخلفية", fontSize = 15.sp)
-                    Switch(checked = autoSync, onCheckedChange = onToggleAutoSync)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("تنبيهات الأذان", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Switch(checked = notifEnabled, onCheckedChange = onToggleNotifEnabled)
+                    }
+
+                    if (notifEnabled) {
+                        HorizontalDivider()
+                        Text("صوت الإشعار:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        val soundOptions = listOf(
+                            "DEFAULT" to "صوت الإشعارات الافتراضي",
+                            "ALARM" to "نغمة تنبيه عالية",
+                            "SILENT" to "صامت (بدون صوت)"
+                        )
+                        soundOptions.forEach { (key, label) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onChangeSoundType(key) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = soundType == key,
+                                    onClick = { onChangeSoundType(key) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(label, fontSize = 14.sp)
+                            }
+                        }
+
+                        HorizontalDivider()
+                        Text("مدة بقاء الإشعار على الشاشة:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        val durationOptions = listOf(
+                            1 to "دقيقة واحدة",
+                            5 to "5 دقائق",
+                            15 to "15 دقيقة",
+                            30 to "30 دقيقة",
+                            0 to "يبقى حتى إزالته يدوياً"
+                        )
+                        durationOptions.forEach { (mins, label) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onChangeDurationMin(mins) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = durationMin == mins,
+                                    onClick = { onChangeDurationMin(mins) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(label, fontSize = 14.sp)
+                            }
+                        }
+
+                        HorizontalDivider()
+                        Text("الصلوات المفعّلة للتنبيه:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        val prayersToggleList = listOf(
+                            Triple("fajr", "الفجر", fajrEnabled),
+                            Triple("dhuhr", "الظهر", dhuhrEnabled),
+                            Triple("asr", "العصر", asrEnabled),
+                            Triple("maghrib", "المغرب", maghribEnabled),
+                            Triple("isha", "العشاء", ishaEnabled)
+                        )
+                        prayersToggleList.forEach { (key, label, isOn) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(label, fontSize = 15.sp)
+                                Switch(
+                                    checked = isOn,
+                                    onCheckedChange = { onTogglePrayerNotif(key, it) }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onTestNotification,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("تجربة إشعار الأذان الآن")
+                        }
+                    }
                 }
+            }
+        }
 
-                Button(
-                    onClick = onManualSync,
-                    enabled = !isRefreshing,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0B5D51))
+        // بطاقة حالة البيانات والتحديث
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(if (isRefreshing) "جاري التحديث..." else "تحديث المواقيت الآن")
+                    Text("حالة البيانات والتحديث (${wilayat.nameAr})", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("المصدر الرسمي: وزارة الأوقاف والشؤون الدينية (mara.gov.om)", fontSize = 14.sp)
+                    Text("آخر تحديث: $lastSyncFormatted", fontSize = 14.sp, color = tealPrimary)
+                    Text("حالة المصدر: ${times?.sourceStatus ?: "غير معروف"}", fontSize = 13.sp, color = Color(0xFF92400E))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("التحديث التلقائي اليومي في الخلفية", fontSize = 15.sp)
+                        Switch(checked = autoSync, onCheckedChange = onToggleAutoSync)
+                    }
+
+                    Button(
+                        onClick = onManualSync,
+                        enabled = !isRefreshing,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
+                    ) {
+                        Text(if (isRefreshing) "جاري التحديث..." else "تحديث المواقيت الآن")
+                    }
                 }
             }
         }
