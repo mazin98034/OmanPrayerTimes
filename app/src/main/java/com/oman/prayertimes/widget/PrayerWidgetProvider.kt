@@ -1,36 +1,49 @@
 package com.oman.prayertimes.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.AlarmClock
 import android.widget.RemoteViews
 import com.oman.prayertimes.MainActivity
 import com.oman.prayertimes.R
 import com.oman.prayertimes.data.local.PrayerStorage
 import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
+import com.oman.prayertimes.data.remote.MaraPrayerScraper
 import com.oman.prayertimes.utils.TimeFormatHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 class PrayerWidgetProvider : AppWidgetProvider() {
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        schedulePeriodicWidgetRefresh(context)
+    }
 
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        schedulePeriodicWidgetRefresh(context)
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val saved = PrayerStorage(context).savedPrayerTimes.first()
+                val storage = PrayerStorage(context)
+                val saved = storage.savedPrayerTimes.first()
                 for (id in appWidgetIds) {
                     appWidgetManager.updateAppWidget(id, buildWidgetViews(context, saved, id))
                 }
@@ -42,25 +55,146 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_MANUAL_REFRESH) {
-            updateAllWidgets(context)
+        when (intent.action) {
+            ACTION_MANUAL_REFRESH -> {
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        refreshFromSourceAndUpdate(context)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+            ACTION_AUTO_TICK -> {
+                schedulePeriodicWidgetRefresh(context)
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val storage = PrayerStorage(context)
+                        val saved = storage.savedPrayerTimes.first()
+                        val wilayat = OmanWilayatsRepository.wilayats
+                            .find { it.id == saved?.wilayatId }
+                            ?: OmanWilayatsRepository.wilayats.first()
+
+                        val fresh = MaraPrayerScraper().fetchPrayerTimes(wilayat).getOrNull()
+                        val finalTimes = fresh?.copy(wilayatId = wilayat.id) ?: saved
+                        if (fresh != null) {
+                            storage.savePrayerTimes(finalTimes!!)
+                        }
+                        pushViewsToAllWidgets(context, finalTimes)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+            ACTION_OPEN_CLOCK -> {
+                openDeviceClockApp(context)
+            }
         }
     }
 
     companion object {
         const val ACTION_MANUAL_REFRESH = "com.oman.prayertimes.widget.ACTION_MANUAL_REFRESH"
+        const val ACTION_AUTO_TICK = "com.oman.prayertimes.widget.ACTION_AUTO_TICK"
+        const val ACTION_OPEN_CLOCK = "com.oman.prayertimes.widget.ACTION_OPEN_CLOCK"
+        private const val AUTO_TICK_REQ_CODE = 7777
+        private const val INTERVAL_MILLIS = 30 * 60 * 1000L
+
+        fun schedulePeriodicWidgetRefresh(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, PrayerWidgetProvider::class.java).apply {
+                action = ACTION_AUTO_TICK
+            }
+            val pending = PendingIntent.getBroadcast(
+                context,
+                AUTO_TICK_REQ_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = System.currentTimeMillis() + INTERVAL_MILLIS
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                } else {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                }
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }
+        }
+
+        suspend fun refreshFromSourceAndUpdate(context: Context) {
+            val storage = PrayerStorage(context)
+            val saved = storage.savedPrayerTimes.first()
+            val wilayat = OmanWilayatsRepository.wilayats
+                .find { it.id == saved?.wilayatId }
+                ?: OmanWilayatsRepository.wilayats.first()
+            val result = MaraPrayerScraper().fetchPrayerTimes(wilayat)
+            val updated = result.getOrNull()?.copy(wilayatId = wilayat.id) ?: saved
+            if (result.isSuccess && updated != null) {
+                storage.savePrayerTimes(updated)
+            }
+            pushViewsToAllWidgets(context, updated)
+        }
 
         fun updateAllWidgets(context: Context, latestTimes: DailyPrayerTimes? = null) {
+            schedulePeriodicWidgetRefresh(context)
+            CoroutineScope(Dispatchers.IO).launch {
+                val times = latestTimes ?: PrayerStorage(context).savedPrayerTimes.first()
+                pushViewsToAllWidgets(context, times)
+            }
+        }
+
+        private fun pushViewsToAllWidgets(context: Context, times: DailyPrayerTimes?) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, PrayerWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
+            for (id in ids) {
+                manager.updateAppWidget(id, buildWidgetViews(context, times, id))
+            }
+        }
 
-            CoroutineScope(Dispatchers.IO).launch {
-                val times = latestTimes ?: PrayerStorage(context).savedPrayerTimes.first()
-                for (id in ids) {
-                    manager.updateAppWidget(id, buildWidgetViews(context, times, id))
+        private fun formatCurrentDigitalClock12h(): String {
+            val now = Date()
+            val hm = SimpleDateFormat("hh:mm", Locale.US).format(now)
+            val cal = Calendar.getInstance().apply { time = now }
+            val period = if (cal.get(Calendar.AM_PM) == Calendar.AM) "صباحاً" else "مساءً"
+            return "$hm $period"
+        }
+
+        private fun openDeviceClockApp(context: Context) {
+            val intents = listOf(
+                Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                    component = ComponentName("com.sec.android.app.clockpackage", "com.sec.android.app.clockpackage.ClockPackage")
+                },
+                Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                    component = ComponentName("com.google.android.deskclock", "com.android.deskclock.DeskClock")
+                },
+                Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                    component = ComponentName("com.android.deskclock", "com.android.deskclock.DeskClock")
                 }
+            )
+
+            for (target in intents) {
+                val resolved = target.resolveActivity(context.packageManager)
+                if (resolved != null) {
+                    runCatching {
+                        context.startActivity(target)
+                        return
+                    }
+                }
+            }
+
+            runCatching {
+                val fallback = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                context.startActivity(fallback)
             }
         }
 
@@ -74,9 +208,14 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.prayer_widget_layout)
             views.setTextViewText(R.id.widget_wilayat, "مواقيت $wilayatName")
+            views.setTextViewText(R.id.widget_digital_clock, formatCurrentDigitalClock12h())
 
             if (saved != null) {
-                val (nextName, remaining) = findNextPrayerWithCountdown(
+                val hijriText = saved.dateHijri.ifBlank { "-- هـ" }
+                val gregText = saved.dateGregorian.ifBlank { "-- م" }
+                views.setTextViewText(R.id.widget_dates, "$hijriText  |  $gregText")
+
+                val nextName = findNextPrayerName(
                     listOf(
                         "الفجر" to saved.fajr,
                         "الظهر" to saved.dhuhr,
@@ -85,7 +224,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                         "العشاء" to saved.isha
                     )
                 )
-                views.setTextViewText(R.id.widget_next_prayer, "القادمة: $nextName ($remaining)")
+                views.setTextViewText(R.id.widget_next_prayer, "القادمة: $nextName")
                 views.setTextViewText(
                     R.id.widget_times_row1,
                     "الفجر: ${TimeFormatHelper.to12HourArabic(saved.fajr)}  |  الظهر: ${TimeFormatHelper.to12HourArabic(saved.dhuhr)}"
@@ -95,7 +234,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     "العصر: ${TimeFormatHelper.to12HourArabic(saved.asr)}  |  المغرب: ${TimeFormatHelper.to12HourArabic(saved.maghrib)}  |  العشاء: ${TimeFormatHelper.to12HourArabic(saved.isha)}"
                 )
             } else {
-                views.setTextViewText(R.id.widget_next_prayer, "افتح التطبيق")
+                views.setTextViewText(R.id.widget_dates, "بانتظار التحديث...")
+                views.setTextViewText(R.id.widget_next_prayer, "القادمة: --")
             }
 
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -108,6 +248,17 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
+
+            val clockIntent = Intent(context, PrayerWidgetProvider::class.java).apply {
+                action = ACTION_OPEN_CLOCK
+            }
+            val clockPending = PendingIntent.getBroadcast(
+                context,
+                widgetId + 9000,
+                clockIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_digital_clock, clockPending)
 
             val refreshIntent = Intent(context, PrayerWidgetProvider::class.java).apply {
                 action = ACTION_MANUAL_REFRESH
@@ -123,7 +274,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             return views
         }
 
-        private fun findNextPrayerWithCountdown(prayers: List<Pair<String, String>>): Pair<String, String> {
+        private fun findNextPrayerName(prayers: List<Pair<String, String>>): String {
             val now = Calendar.getInstance()
             for ((name, raw) in prayers) {
                 val parts = raw.split(":")
@@ -136,15 +287,10 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                         set(Calendar.SECOND, 0)
                         set(Calendar.MILLISECOND, 0)
                     }
-                    if (target.after(now)) {
-                        val diffMillis = target.timeInMillis - now.timeInMillis
-                        val hours = diffMillis / (1000 * 60 * 60)
-                        val minutes = (diffMillis / (1000 * 60)) % 60
-                        return name to String.format(Locale.US, "%02d:%02d", hours, minutes)
-                    }
+                    if (target.after(now)) return name
                 }
             }
-            return "الفجر" to "غداً"
+            return "الفجر"
         }
     }
 }

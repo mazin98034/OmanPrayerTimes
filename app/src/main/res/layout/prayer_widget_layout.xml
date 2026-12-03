@@ -19,7 +19,7 @@
             android:layout_weight="1"
             android:text="مواقيت مسقط"
             android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:text="القادمة: --"
             android:textColor="#FDE68A"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -40,24 +40,48 @@
             android:paddingRight="6dp"
             android:text="[تحديث]"
             android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_dates"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center"
+        android:text="-- هـ  |  -- م"
+        android:textColor="#D9EFEA"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_digital_clock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="4dp"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:text="12:00 صباحاً"
+        android:textColor="#FDE68A"
+        android:textSize="28sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_times_row1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="4dp"
         android:text="الفجر: --:-- صباحاً | الظهر: --:-- مساءً"
         android:textColor="#FFFFFF"
-        android:textSize="12sp" />
+        android:textSize="11.5sp" />
 
     <TextView
         android:id="@+id/widget_times_row2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="3dp"
         android:text="العصر: --:-- مساءً | المغرب: --:-- مساءً | العشاء: --:-- مساءً"
         android:textColor="#E6F2F0"
         android:textSize="11sp" />
