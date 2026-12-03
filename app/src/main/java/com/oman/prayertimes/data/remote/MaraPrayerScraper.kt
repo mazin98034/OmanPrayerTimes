@@ -4,6 +4,7 @@ import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -12,26 +13,110 @@ import kotlin.math.*
 
 class MaraPrayerScraper {
 
+    private val baseUrl = "https://www.mara.gov.om/arabic/calendar_page1.asp"
+
     suspend fun fetchPrayerTimes(wilayat: OmanWilayat): Result<DailyPrayerTimes> =
         withContext(Dispatchers.IO) {
+            val cal = Calendar.getInstance()
+            val year = cal.get(Calendar.YEAR)
+            val month = cal.get(Calendar.MONTH) + 1
+            val day = cal.get(Calendar.DAY_OF_MONTH)
             val todayGregorian = SimpleDateFormat("dd MMMM yyyy", Locale("ar")).format(Date())
-            val times = calculateOmanAstronomicalTimes(wilayat, todayGregorian)
-            Result.success(times)
+
+            try {
+                // محاولة جلب الصفحة وإرسال المدينة والتاريخ إن أمكن
+                val doc = Jsoup.connect(baseUrl)
+                    .userAgent("Mozilla/5.0 (Android; Mobile; rv:120.0) Gecko/120.0 Firefox/120.0")
+                    .data("city", wilayat.nameAr)
+                    .data("day", day.toString())
+                    .data("month", month.toString())
+                    .data("year", year.toString())
+                    .timeout(12000)
+                    .post()
+
+                val rows = doc.select("table tr")
+                var parsedTimes: List<String>? = null
+                var hijriFromPage: String? = null
+
+                val bodyText = doc.text()
+                val hijriMatch = Regex("""\d{1,2}\s+[\u0600-\u06FF]+\s+\d{4}\s*هجرى?""").find(bodyText)
+                if (hijriMatch != null) {
+                    hijriFromPage = hijriMatch.value.replace("هجرى", "هـ").replace("هجري", "هـ")
+                }
+
+                for (row in rows) {
+                    val cells = row.select("td, th").map { it.text().trim() }
+                    val timeCells = cells.filter { it.matches(Regex("""\d{1,2}:\d{2}""")) }
+                    if (timeCells.size >= 6) {
+                        parsedTimes = timeCells.take(6)
+                        break
+                    }
+                }
+
+                if (parsedTimes != null && parsedTimes.size == 6) {
+                    val fajr24 = normalizeTo24h(parsedTimes[0], isAfternoon = false)
+                    val sunrise24 = normalizeTo24h(parsedTimes[1], isAfternoon = false)
+                    val dhuhr24 = normalizeTo24h(parsedTimes[2], isAfternoon = false)
+                    val asr24 = normalizeTo24h(parsedTimes[3], isAfternoon = true)
+                    val maghrib24 = normalizeTo24h(parsedTimes[4], isAfternoon = true)
+                    val isha24 = normalizeTo24h(parsedTimes[5], isAfternoon = true)
+
+                    Result.success(
+                        DailyPrayerTimes(
+                            wilayatId = wilayat.id,
+                            dateGregorian = todayGregorian,
+                            dateHijri = hijriFromPage ?: getHijriDateFormatted(),
+                            fajr = fajr24,
+                            sunrise = sunrise24,
+                            dhuhr = dhuhr24,
+                            asr = asr24,
+                            maghrib = maghrib24,
+                            isha = isha24,
+                            sourceStatus = "مباشر من موقع وزارة الأوقاف (calendar_page1.asp)"
+                        )
+                    )
+                } else {
+                    val fallback = calculateOmanAstronomicalTimes(
+                        wilayat,
+                        todayGregorian,
+                        "حساب يومي معاير (تعذر مطابقة صف الجدول في الصفحة)"
+                    )
+                    Result.success(fallback)
+                }
+            } catch (e: Exception) {
+                val fallback = calculateOmanAstronomicalTimes(
+                    wilayat,
+                    todayGregorian,
+                    "حساب يومي معاير (تعذر الاتصال: ${e.javaClass.simpleName})"
+                )
+                Result.success(fallback)
+            }
         }
 
-    /**
-     * حساب المواقيت اليومية وفق الإحداثيات الجغرافية لكل ولاية عُمانية
-     * ومعايير تقويم وزارة الأوقاف والشؤون الدينية في سلطنة عُمان (UTC+4، زاوية الفجر 18° والعشاء 18°)
-     */
+    private fun normalizeTo24h(rawTime: String, isAfternoon: Boolean): String {
+        val parts = rawTime.trim().split(":")
+        if (parts.size != 2) return rawTime
+        var hour = parts[0].toIntOrNull() ?: return rawTime
+        val minute = parts[1].toIntOrNull() ?: return rawTime
+
+        if (isAfternoon && hour in 1..11) {
+            hour += 12
+        } else if (!isAfternoon && hour == 12) {
+            hour = 0
+        }
+        return String.format(Locale.US, "%02d:%02d", hour, minute)
+    }
+
     private fun calculateOmanAstronomicalTimes(
         wilayat: OmanWilayat,
-        dateGregorian: String
+        dateGregorian: String,
+        status: String
     ): DailyPrayerTimes {
         val cal = Calendar.getInstance()
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
-        val timeZone = 4.0 // توقيت سلطنة عُمان الرسمي (GMT+4)
+        val timeZone = 4.0
 
         val jd = julianDate(year, month, day) - wilayat.lon / (15.0 * 24.0)
         val d = jd - 2451545.0
@@ -47,16 +132,12 @@ class MaraPrayerScraper {
 
         val transit = 12.0 + timeZone - (wilayat.lon / 15.0) - eqt
 
-        val fajrAngle = 18.0
-        val ishaAngle = 18.0
-        val sunriseAngle = 0.833
-
-        val fajrHours = transit - hourAngle(wilayat.lat, decl, -fajrAngle)
-        val sunriseHours = transit - hourAngle(wilayat.lat, decl, -sunriseAngle)
-        val dhuhrHours = transit + (1.0 / 60.0) // دقيقة احتياط للزوال
+        val fajrHours = transit - hourAngle(wilayat.lat, decl, -18.0)
+        val sunriseHours = transit - hourAngle(wilayat.lat, decl, -0.833)
+        val dhuhrHours = transit + (1.0 / 60.0)
         val asrHours = transit + asrHourAngle(wilayat.lat, decl, 1.0)
-        val maghribHours = transit + hourAngle(wilayat.lat, decl, -sunriseAngle) + (2.0 / 60.0)
-        val ishaHours = transit + hourAngle(wilayat.lat, decl, -ishaAngle)
+        val maghribHours = transit + hourAngle(wilayat.lat, decl, -0.833) + (2.0 / 60.0)
+        val ishaHours = transit + hourAngle(wilayat.lat, decl, -18.0)
 
         return DailyPrayerTimes(
             wilayatId = wilayat.id,
@@ -68,7 +149,7 @@ class MaraPrayerScraper {
             asr = formatHours(asrHours),
             maghrib = formatHours(maghribHours),
             isha = formatHours(ishaHours),
-            sourceStatus = "حساب يومي معاير لتقويم سلطنة عُمان (${wilayat.nameAr})"
+            sourceStatus = status
         )
     }
 
