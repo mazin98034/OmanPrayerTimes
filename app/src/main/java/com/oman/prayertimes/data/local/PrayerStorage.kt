@@ -27,7 +27,9 @@ class PrayerStorage(private val context: Context) {
 
         // إعدادات تنبيهات الأذان
         val KEY_NOTIF_ENABLED = booleanPreferencesKey("notif_enabled")
-        val KEY_NOTIF_SOUND_TYPE = stringPreferencesKey("notif_sound_type") // DEFAULT, ALARM, SILENT
+        val KEY_NOTIF_SOUND_TYPE = stringPreferencesKey("notif_sound_type") // DEFAULT, ALARM, CUSTOM, SILENT
+        val KEY_CUSTOM_SOUND_URI = stringPreferencesKey("custom_sound_uri")
+        val KEY_CUSTOM_SOUND_NAME = stringPreferencesKey("custom_sound_name")
         val KEY_NOTIF_DURATION_MIN = intPreferencesKey("notif_duration_min") // 0 = يدوي، 1، 5، 15، 30
         val KEY_NOTIF_FAJR = booleanPreferencesKey("notif_fajr")
         val KEY_NOTIF_DHUHR = booleanPreferencesKey("notif_dhuhr")
@@ -59,6 +61,8 @@ class PrayerStorage(private val context: Context) {
 
     val notifEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_ENABLED] ?: true }
     val notifSoundType: Flow<String> = context.dataStore.data.map { it[KEY_NOTIF_SOUND_TYPE] ?: "DEFAULT" }
+    val customSoundUri: Flow<String?> = context.dataStore.data.map { it[KEY_CUSTOM_SOUND_URI] }
+    val customSoundName: Flow<String?> = context.dataStore.data.map { it[KEY_CUSTOM_SOUND_NAME] }
     val notifDurationMin: Flow<Int> = context.dataStore.data.map { it[KEY_NOTIF_DURATION_MIN] ?: 5 }
     val notifFajr: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_FAJR] ?: true }
     val notifDhuhr: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIF_DHUHR] ?: true }
@@ -92,6 +96,19 @@ class PrayerStorage(private val context: Context) {
 
     suspend fun setNotifSoundType(type: String) {
         context.dataStore.edit { it[KEY_NOTIF_SOUND_TYPE] = type }
+    }
+
+    suspend fun setCustomSound(uriString: String?, displayName: String?) {
+        context.dataStore.edit { prefs ->
+            if (uriString != null) {
+                prefs[KEY_CUSTOM_SOUND_URI] = uriString
+                prefs[KEY_CUSTOM_SOUND_NAME] = displayName ?: "ملف صوتي مخصص"
+                prefs[KEY_NOTIF_SOUND_TYPE] = "CUSTOM"
+            } else {
+                prefs.remove(KEY_CUSTOM_SOUND_URI)
+                prefs.remove(KEY_CUSTOM_SOUND_NAME)
+            }
+        }
     }
 
     suspend fun setNotifDurationMin(minutes: Int) {
