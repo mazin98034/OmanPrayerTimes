@@ -22,15 +22,31 @@ class MaraPrayerScraper {
             val month = cal.get(Calendar.MONTH) + 1
             val day = cal.get(Calendar.DAY_OF_MONTH)
             val todayGregorian = SimpleDateFormat("dd MMMM yyyy", Locale("ar")).format(Date())
+            val userAgent = "Mozilla/5.0 (Android; Mobile; rv:120.0) Gecko/120.0 Firefox/120.0"
 
             try {
-                // محاولة جلب الصفحة وإرسال المدينة والتاريخ إن أمكن
+                // 1. جلب الصفحة أولاً لاستخراج قيمة CityID المطابقة للولاية
+                val initialDoc = Jsoup.connect(baseUrl)
+                    .userAgent(userAgent)
+                    .timeout(12000)
+                    .get()
+
+                val cityIdValue = resolveCityId(initialDoc, wilayat.nameAr)
+
+                // 2. إرسال طلب POST بالحقول الفعلية في الصفحة
+                val postData = mutableMapOf(
+                    "year" to year.toString(),
+                    "month" to month.toString(),
+                    "day" to day.toString(),
+                    "B1" to "عرض"
+                )
+                if (cityIdValue != null) {
+                    postData["CityID"] = cityIdValue
+                }
+
                 val doc = Jsoup.connect(baseUrl)
-                    .userAgent("Mozilla/5.0 (Android; Mobile; rv:120.0) Gecko/120.0 Firefox/120.0")
-                    .data("city", wilayat.nameAr)
-                    .data("day", day.toString())
-                    .data("month", month.toString())
-                    .data("year", year.toString())
+                    .userAgent(userAgent)
+                    .data(postData)
                     .timeout(12000)
                     .post()
 
@@ -72,26 +88,52 @@ class MaraPrayerScraper {
                             asr = asr24,
                             maghrib = maghrib24,
                             isha = isha24,
-                            sourceStatus = "مباشر من موقع وزارة الأوقاف (calendar_page1.asp)"
+                            sourceStatus = "مباشر من وزارة الأوقاف (${wilayat.nameAr})"
                         )
                     )
                 } else {
-                    val fallback = calculateOmanAstronomicalTimes(
-                        wilayat,
-                        todayGregorian,
-                        "حساب يومي معاير (تعذر مطابقة صف الجدول في الصفحة)"
+                    Result.success(
+                        calculateOmanAstronomicalTimes(
+                            wilayat,
+                            todayGregorian,
+                            "حساب يومي معاير (لم يتم العثور على صف المواقيت)"
+                        )
                     )
-                    Result.success(fallback)
                 }
             } catch (e: Exception) {
-                val fallback = calculateOmanAstronomicalTimes(
-                    wilayat,
-                    todayGregorian,
-                    "حساب يومي معاير (تعذر الاتصال: ${e.javaClass.simpleName})"
+                Result.success(
+                    calculateOmanAstronomicalTimes(
+                        wilayat,
+                        todayGregorian,
+                        "حساب يومي معاير (${e.javaClass.simpleName})"
+                    )
                 )
-                Result.success(fallback)
             }
         }
+
+    private fun resolveCityId(doc: org.jsoup.nodes.Document, wilayatName: String): String? {
+        val cleanTarget = normalizeArabic(wilayatName)
+        val options = doc.select("select[name=CityID] option")
+        for (opt in options) {
+            val label = normalizeArabic(opt.text())
+            if (label.contains(cleanTarget) || cleanTarget.contains(label)) {
+                val valAttr = opt.attr("value").trim()
+                if (valAttr.isNotEmpty()) return valAttr
+            }
+        }
+        return null
+    }
+
+    private fun normalizeArabic(text: String): String {
+        return text
+            .replace("أ", "ا")
+            .replace("إ", "ا")
+            .replace("آ", "ا")
+            .replace("ى", "ي")
+            .replace("ة", "ه")
+            .replace("ال", "")
+            .trim()
+    }
 
     private fun normalizeTo24h(rawTime: String, isAfternoon: Boolean): String {
         val parts = rawTime.trim().split(":")
