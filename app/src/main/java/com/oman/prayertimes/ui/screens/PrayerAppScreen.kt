@@ -1,6 +1,7 @@
 package com.oman.prayertimes.ui.screens
 
 import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.oman.prayertimes.data.local.PrayerStorage
 import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayat
@@ -32,6 +34,7 @@ import com.oman.prayertimes.utils.LocationHelper
 import com.oman.prayertimes.utils.TimeFormatHelper
 import com.oman.prayertimes.widget.PrayerWidgetProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -53,52 +56,83 @@ fun PrayerAppScreen() {
     var countdownText by remember { mutableStateOf("--:--:--") }
     var nextPrayerName by remember { mutableStateOf("الظهر") }
 
-    fun refreshData(wilayat: OmanWilayat) {
+    fun refreshDataForWilayat(wilayat: OmanWilayat, updateWidget: Boolean = true) {
         scope.launch {
             isRefreshing = true
             val result = scraper.fetchPrayerTimes(wilayat)
             result.getOrNull()?.let {
-                storage.savePrayerTimes(it)
-                PrayerWidgetProvider.updateAllWidgets(context)
+                val timesForWilayat = it.copy(wilayatId = wilayat.id)
+                storage.savePrayerTimes(timesForWilayat)
+                if (updateWidget) {
+                    PrayerWidgetProvider.updateAllWidgets(context)
+                }
             }
             isRefreshing = false
         }
     }
 
-    LaunchedEffect(savedTimes) {
-        if (savedTimes == null) {
-            refreshData(currentWilayat)
-        } else {
-            OmanWilayatsRepository.wilayats.find { it.id == savedTimes?.wilayatId }?.let {
-                currentWilayat = it
+    fun detectAndApplyGpsLocation() {
+        LocationHelper.detectNearestWilayat(context) { detected ->
+            if (detected != null) {
+                currentWilayat = detected
+                refreshDataForWilayat(detected, updateWidget = true)
+            } else {
+                refreshDataForWilayat(currentWilayat, updateWidget = true)
             }
-            PrayerWidgetProvider.updateAllWidgets(context)
-        }
-    }
-
-    LaunchedEffect(savedTimes) {
-        while (true) {
-            savedTimes?.let { times ->
-                val (name, remaining) = calculateNextPrayer(times)
-                nextPrayerName = name
-                countdownText = remaining
-            }
-            delay(1000L)
         }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) {
-            LocationHelper.detectNearestWilayat(context) { detected ->
-                detected?.let {
-                    currentWilayat = it
-                    refreshData(it)
-                }
+        if (granted) {
+            detectAndApplyGpsLocation()
+        } else {
+            refreshDataForWilayat(currentWilayat, updateWidget = true)
+        }
+    }
+
+    // عند فتح التطبيق: استعادة آخر ولاية محفوظة أولاً ثم تحديث الموقع الجغرافي تلقائياً إذا كانت الصلاحية مفعلة
+    LaunchedEffect(Unit) {
+        val existing = storage.savedPrayerTimes.first()
+        if (existing != null) {
+            val restored = OmanWilayatsRepository.wilayats.find { it.id == existing.wilayatId }
+                ?: OmanWilayatsRepository.wilayats.first()
+            currentWilayat = restored
+        }
+
+        val hasFine = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFine || hasCoarse) {
+            detectAndApplyGpsLocation()
+        } else if (existing == null) {
+            refreshDataForWilayat(currentWilayat, updateWidget = true)
+        } else {
+            PrayerWidgetProvider.updateAllWidgets(context)
+        }
+    }
+
+    // عداد تنازلي حي للصلاة القادمة وتحديث دوري للويدجت
+    LaunchedEffect(savedTimes) {
+        var tickCount = 0
+        while (true) {
+            savedTimes?.let { times ->
+                val (name, remaining) = calculateNextPrayer(times)
+                nextPrayerName = name
+                countdownText = remaining
             }
+            tickCount++
+            if (tickCount % 60 == 0) {
+                PrayerWidgetProvider.updateAllWidgets(context)
+            }
+            delay(1000L)
         }
     }
 
@@ -140,13 +174,13 @@ fun PrayerAppScreen() {
                         nextPrayerName = nextPrayerName,
                         countdown = countdownText,
                         isRefreshing = isRefreshing,
-                        onRefreshClick = { refreshData(currentWilayat) }
+                        onRefreshClick = { refreshDataForWilayat(currentWilayat, updateWidget = true) }
                     )
                     1 -> WilayatSelectionTab(
                         currentWilayat = currentWilayat,
-                        onSelectWilayat = {
-                            currentWilayat = it
-                            refreshData(it)
+                        onSelectWilayat = { chosen ->
+                            currentWilayat = chosen
+                            refreshDataForWilayat(chosen, updateWidget = true)
                             selectedTab = 0
                         },
                         onAutoDetectClick = {
@@ -163,7 +197,7 @@ fun PrayerAppScreen() {
                         autoSync = autoSync,
                         isRefreshing = isRefreshing,
                         onToggleAutoSync = { scope.launch { storage.setAutoSync(it) } },
-                        onManualSync = { refreshData(currentWilayat) }
+                        onManualSync = { refreshDataForWilayat(currentWilayat, updateWidget = true) }
                     )
                 }
             }

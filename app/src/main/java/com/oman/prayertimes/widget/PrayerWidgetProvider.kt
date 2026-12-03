@@ -3,6 +3,7 @@ package com.oman.prayertimes.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Locale
 
 class PrayerWidgetProvider : AppWidgetProvider() {
 
@@ -33,7 +35,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(
-                android.content.ComponentName(context, PrayerWidgetProvider::class.java)
+                ComponentName(context, PrayerWidgetProvider::class.java)
             )
             for (id in ids) {
                 updateSingleWidget(context, manager, id)
@@ -55,7 +57,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_wilayat, "مواقيت $wilayatName")
 
                 if (saved != null) {
-                    val nextName = findNextPrayerName(
+                    val (nextName, remaining) = findNextPrayerWithCountdown(
                         listOf(
                             "الفجر" to saved.fajr,
                             "الظهر" to saved.dhuhr,
@@ -64,7 +66,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                             "العشاء" to saved.isha
                         )
                     )
-                    views.setTextViewText(R.id.widget_next_prayer, "القادمة: $nextName")
+                    views.setTextViewText(R.id.widget_next_prayer, "القادمة: $nextName ($remaining)")
                     views.setTextViewText(
                         R.id.widget_times_row1,
                         "الفجر: ${TimeFormatHelper.to12HourArabic(saved.fajr)}  |  الظهر: ${TimeFormatHelper.to12HourArabic(saved.dhuhr)}"
@@ -88,7 +90,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun findNextPrayerName(prayers: List<Pair<String, String>>): String {
+        private fun findNextPrayerWithCountdown(prayers: List<Pair<String, String>>): Pair<String, String> {
             val now = Calendar.getInstance()
             for ((name, raw) in prayers) {
                 val parts = raw.split(":")
@@ -100,10 +102,15 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                         set(Calendar.MINUTE, m)
                         set(Calendar.SECOND, 0)
                     }
-                    if (target.after(now)) return name
+                    if (target.after(now)) {
+                        val diffMillis = target.timeInMillis - now.timeInMillis
+                        val hours = diffMillis / (1000 * 60 * 60)
+                        val minutes = (diffMillis / (1000 * 60)) % 60
+                        return name to String.format(Locale.US, "%02d:%02d", hours, minutes)
+                    }
                 }
             }
-            return "الفجر"
+            return "الفجر" to "غداً"
         }
     }
 }
