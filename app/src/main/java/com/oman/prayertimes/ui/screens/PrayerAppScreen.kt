@@ -29,6 +29,8 @@ import com.oman.prayertimes.data.model.OmanWilayat
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
 import com.oman.prayertimes.data.remote.MaraPrayerScraper
 import com.oman.prayertimes.utils.LocationHelper
+import com.oman.prayertimes.utils.TimeFormatHelper
+import com.oman.prayertimes.widget.PrayerWidgetProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -55,7 +57,10 @@ fun PrayerAppScreen() {
         scope.launch {
             isRefreshing = true
             val result = scraper.fetchPrayerTimes(wilayat)
-            result.getOrNull()?.let { storage.savePrayerTimes(it) }
+            result.getOrNull()?.let {
+                storage.savePrayerTimes(it)
+                PrayerWidgetProvider.updateAllWidgets(context)
+            }
             isRefreshing = false
         }
     }
@@ -67,6 +72,7 @@ fun PrayerAppScreen() {
             OmanWilayatsRepository.wilayats.find { it.id == savedTimes?.wilayatId }?.let {
                 currentWilayat = it
             }
+            PrayerWidgetProvider.updateAllWidgets(context)
         }
     }
 
@@ -268,12 +274,12 @@ fun HomePrayerTab(
         }
 
         val prayerRows = listOf(
-            "الفجر" to (times?.fajr ?: "--:--"),
-            "الشروق" to (times?.sunrise ?: "--:--"),
-            "الظهر" to (times?.dhuhr ?: "--:--"),
-            "العصر" to (times?.asr ?: "--:--"),
-            "المغرب" to (times?.maghrib ?: "--:--"),
-            "العشاء" to (times?.isha ?: "--:--")
+            "الفجر" to (times?.fajr?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
+            "الشروق" to (times?.sunrise?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
+            "الظهر" to (times?.dhuhr?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
+            "العصر" to (times?.asr?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
+            "المغرب" to (times?.maghrib?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
+            "العشاء" to (times?.isha?.let(TimeFormatHelper::to12HourArabic) ?: "--:--")
         )
 
         items(prayerRows) { (name, time) ->
@@ -300,7 +306,7 @@ fun HomePrayerTab(
                     )
                     Text(
                         text = time,
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isNext) tealPrimary else Color(0xFF0F172A)
                     )
@@ -316,6 +322,15 @@ fun WilayatSelectionTab(
     onSelectWilayat: (OmanWilayat) -> Unit,
     onAutoDetectClick: () -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredWilayats = remember(searchQuery) {
+        if (searchQuery.isBlank()) OmanWilayatsRepository.wilayats
+        else OmanWilayatsRepository.wilayats.filter {
+            it.nameAr.contains(searchQuery.trim(), ignoreCase = true) ||
+                it.governorateAr.contains(searchQuery.trim(), ignoreCase = true)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Button(
             onClick = onAutoDetectClick,
@@ -328,12 +343,22 @@ fun WilayatSelectionTab(
             Text("تحديد موقعي تلقائياً (GPS)", fontSize = 16.sp)
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("اختر الولاية يدوياً:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("ابحث عن ولاية أو محافظة...") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text("اختر الولاية يدوياً (${filteredWilayats.size}):", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(OmanWilayatsRepository.wilayats) { wilayat ->
+            items(filteredWilayats) { wilayat ->
                 val isSelected = wilayat.id == currentWilayat.id
                 Card(
                     shape = RoundedCornerShape(14.dp),
