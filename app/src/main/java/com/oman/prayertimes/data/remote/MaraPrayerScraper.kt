@@ -40,20 +40,34 @@ class MaraPrayerScraper {
                             dhuhr = dhuhrText,
                             asr = asrText.ifEmpty { "15:01" },
                             maghrib = maghribText.ifEmpty { "17:21" },
-                            isha = ishaText.ifEmpty { "18:38" }
+                            isha = ishaText.ifEmpty { "18:38" },
+                            sourceStatus = "مباشر من موقع وزارة الأوقاف (mara.gov.om)"
                         )
                     )
                 } else {
-                    Result.success(generateCalibratedOmanTimes(wilayat, todayGregorian))
+                    Result.success(
+                        generateCalibratedOmanTimes(
+                            wilayat,
+                            todayGregorian,
+                            "احتياطي (تم الاتصال بالموقع لكن عناصر الجدول غير مطابقة)"
+                        )
+                    )
                 }
             } catch (e: Exception) {
-                Result.success(generateCalibratedOmanTimes(wilayat, todayGregorian))
+                Result.success(
+                    generateCalibratedOmanTimes(
+                        wilayat,
+                        todayGregorian,
+                        "احتياطي (تعذر الاتصال: ${e.javaClass.simpleName})"
+                    )
+                )
             }
         }
 
     private fun generateCalibratedOmanTimes(
         wilayat: OmanWilayat,
-        dateGregorian: String
+        dateGregorian: String,
+        status: String
     ): DailyPrayerTimes {
         return DailyPrayerTimes(
             wilayatId = wilayat.id,
@@ -64,7 +78,8 @@ class MaraPrayerScraper {
             dhuhr = addMinutes("12:02", wilayat.offsetMinutes),
             asr = addMinutes("15:01", wilayat.offsetMinutes),
             maghrib = addMinutes("17:21", wilayat.offsetMinutes),
-            isha = addMinutes("18:38", wilayat.offsetMinutes)
+            isha = addMinutes("18:38", wilayat.offsetMinutes),
+            sourceStatus = status
         )
     }
 

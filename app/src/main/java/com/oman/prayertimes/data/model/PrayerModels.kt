@@ -19,7 +19,8 @@ data class DailyPrayerTimes(
     val asr: String,
     val maghrib: String,
     val isha: String,
-    val lastUpdated: Long = System.currentTimeMillis()
+    val lastUpdated: Long = System.currentTimeMillis(),
+    val sourceStatus: String = "غير معروف"
 )
 
 object OmanWilayatsRepository {

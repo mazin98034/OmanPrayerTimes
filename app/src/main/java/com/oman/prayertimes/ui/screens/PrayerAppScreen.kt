@@ -392,6 +392,7 @@ fun SyncSettingsTab(
                 Text("حالة البيانات والتحديث", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("المصدر الرسمي: وزارة الأوقاف والشؤون الدينية (mara.gov.om)", fontSize = 14.sp)
                 Text("آخر تحديث: $lastSyncFormatted", fontSize = 14.sp, color = Color(0xFF0B5D51))
+                Text("حالة المصدر: ${times?.sourceStatus ?: "غير معروف"}", fontSize = 13.sp, color = Color(0xFF92400E))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

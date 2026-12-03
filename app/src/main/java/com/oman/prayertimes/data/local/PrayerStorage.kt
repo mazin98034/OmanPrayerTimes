@@ -22,6 +22,7 @@ class PrayerStorage(private val context: Context) {
         val KEY_ISHA = stringPreferencesKey("isha")
         val KEY_LAST_UPDATED = longPreferencesKey("last_updated")
         val KEY_AUTO_SYNC = booleanPreferencesKey("auto_sync")
+        val KEY_SOURCE_STATUS = stringPreferencesKey("source_status")
     }
 
     suspend fun savePrayerTimes(times: DailyPrayerTimes) {
@@ -36,6 +37,7 @@ class PrayerStorage(private val context: Context) {
             prefs[KEY_MAGHRIB] = times.maghrib
             prefs[KEY_ISHA] = times.isha
             prefs[KEY_LAST_UPDATED] = times.lastUpdated
+            prefs[KEY_SOURCE_STATUS] = times.sourceStatus
         }
     }
 
@@ -51,7 +53,8 @@ class PrayerStorage(private val context: Context) {
             asr = prefs[KEY_ASR] ?: "15:01",
             maghrib = prefs[KEY_MAGHRIB] ?: "17:21",
             isha = prefs[KEY_ISHA] ?: "18:38",
-            lastUpdated = prefs[KEY_LAST_UPDATED] ?: 0L
+            lastUpdated = prefs[KEY_LAST_UPDATED] ?: 0L,
+            sourceStatus = prefs[KEY_SOURCE_STATUS] ?: "غير معروف"
         )
     }
 
