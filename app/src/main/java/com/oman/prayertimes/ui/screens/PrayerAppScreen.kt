@@ -1,0 +1,447 @@
+package com.oman.prayertimes.ui.screens
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oman.prayertimes.data.local.PrayerStorage
+import com.oman.prayertimes.data.model.DailyPrayerTimes
+import com.oman.prayertimes.data.model.OmanWilayat
+import com.oman.prayertimes.data.model.OmanWilayatsRepository
+import com.oman.prayertimes.data.remote.MaraPrayerScraper
+import com.oman.prayertimes.utils.LocationHelper
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PrayerAppScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val storage = remember { PrayerStorage(context) }
+    val scraper = remember { MaraPrayerScraper() }
+
+    val savedTimes by storage.savedPrayerTimes.collectAsState(initial = null)
+    val autoSync by storage.autoSyncEnabled.collectAsState(initial = true)
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var currentWilayat by remember { mutableStateOf(OmanWilayatsRepository.wilayats.first()) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var countdownText by remember { mutableStateOf("--:--:--") }
+    var nextPrayerName by remember { mutableStateOf("الظهر") }
+
+    fun refreshData(wilayat: OmanWilayat) {
+        scope.launch {
+            isRefreshing = true
+            val result = scraper.fetchPrayerTimes(wilayat)
+            result.getOrNull()?.let { storage.savePrayerTimes(it) }
+            isRefreshing = false
+        }
+    }
+
+    LaunchedEffect(savedTimes) {
+        if (savedTimes == null) {
+            refreshData(currentWilayat)
+        } else {
+            OmanWilayatsRepository.wilayats.find { it.id == savedTimes?.wilayatId }?.let {
+                currentWilayat = it
+            }
+        }
+    }
+
+    LaunchedEffect(savedTimes) {
+        while (true) {
+            savedTimes?.let { times ->
+                val (name, remaining) = calculateNextPrayer(times)
+                nextPrayerName = name
+                countdownText = remaining
+            }
+            delay(1000L)
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            LocationHelper.detectNearestWilayat(context) { detected ->
+                detected?.let {
+                    currentWilayat = it
+                    refreshData(it)
+                }
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Scaffold(
+            bottomBar = {
+                NavigationBar(containerColor = Color.White) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Default.AccessTime, contentDescription = null) },
+                        label = { Text("المواقيت") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                        label = { Text("الولايات") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Default.Sync, contentDescription = null) },
+                        label = { Text("التحديث") }
+                    )
+                }
+            }
+        ) { paddingValues ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFF4F7F6))
+                    .padding(paddingValues)
+            ) {
+                when (selectedTab) {
+                    0 -> HomePrayerTab(
+                        wilayat = currentWilayat,
+                        times = savedTimes,
+                        nextPrayerName = nextPrayerName,
+                        countdown = countdownText,
+                        isRefreshing = isRefreshing,
+                        onRefreshClick = { refreshData(currentWilayat) }
+                    )
+                    1 -> WilayatSelectionTab(
+                        currentWilayat = currentWilayat,
+                        onSelectWilayat = {
+                            currentWilayat = it
+                            refreshData(it)
+                            selectedTab = 0
+                        },
+                        onAutoDetectClick = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    )
+                    2 -> SyncSettingsTab(
+                        times = savedTimes,
+                        autoSync = autoSync,
+                        isRefreshing = isRefreshing,
+                        onToggleAutoSync = { scope.launch { storage.setAutoSync(it) } },
+                        onManualSync = { refreshData(currentWilayat) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HomePrayerTab(
+    wilayat: OmanWilayat,
+    times: DailyPrayerTimes?,
+    nextPrayerName: String,
+    countdown: String,
+    isRefreshing: Boolean,
+    onRefreshClick: () -> Unit
+) {
+    val tealPrimary = Color(0xFF0B5D51)
+    val goldAccent = Color(0xFFC59B27)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(tealPrimary, Color(0xFF073D35))
+                            )
+                        )
+                        .padding(20.dp)
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "ولاية ${wilayat.nameAr}",
+                                    color = Color.White,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${times?.dateHijri ?: ""} | ${times?.dateGregorian ?: ""}",
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 13.sp
+                                )
+                            }
+                            IconButton(onClick = onRefreshClick) {
+                                if (isRefreshing) {
+                                    CircularProgressIndicator(
+                                        color = goldAccent,
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "تحديث",
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        Surface(
+                            color = Color.White.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "الصلاة القادمة: $nextPrayerName",
+                                    color = goldAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                                Text(
+                                    text = countdown,
+                                    color = Color.White,
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "المصدر: وزارة الأوقاف والشؤون الدينية - سلطنة عُمان",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val prayerRows = listOf(
+            "الفجر" to (times?.fajr ?: "--:--"),
+            "الشروق" to (times?.sunrise ?: "--:--"),
+            "الظهر" to (times?.dhuhr ?: "--:--"),
+            "العصر" to (times?.asr ?: "--:--"),
+            "المغرب" to (times?.maghrib ?: "--:--"),
+            "العشاء" to (times?.isha ?: "--:--")
+        )
+
+        items(prayerRows) { (name, time) ->
+            val isNext = name == nextPrayerName
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isNext) Color(0xFFE6F2F0) else Color.White
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = name,
+                        fontSize = 18.sp,
+                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isNext) tealPrimary else Color(0xFF1E293B)
+                    )
+                    Text(
+                        text = time,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isNext) tealPrimary else Color(0xFF0F172A)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WilayatSelectionTab(
+    currentWilayat: OmanWilayat,
+    onSelectWilayat: (OmanWilayat) -> Unit,
+    onAutoDetectClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Button(
+            onClick = onAutoDetectClick,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0B5D51))
+        ) {
+            Icon(Icons.Default.MyLocation, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("تحديد موقعي تلقائياً (GPS)", fontSize = 16.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("اختر الولاية يدوياً:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(OmanWilayatsRepository.wilayats) { wilayat ->
+                val isSelected = wilayat.id == currentWilayat.id
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSelected) Color(0xFFE6F2F0) else Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectWilayat(wilayat) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(wilayat.nameAr, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(wilayat.governorateAr, fontSize = 13.sp, color = Color.Gray)
+                        }
+                        if (isSelected) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = Color(0xFF0B5D51)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SyncSettingsTab(
+    times: DailyPrayerTimes?,
+    autoSync: Boolean,
+    isRefreshing: Boolean,
+    onToggleAutoSync: (Boolean) -> Unit,
+    onManualSync: () -> Unit
+) {
+    val lastSyncFormatted = remember(times?.lastUpdated) {
+        if (times?.lastUpdated != null && times.lastUpdated > 0L) {
+            SimpleDateFormat("dd/MM/yyyy - hh:mm a", Locale("ar")).format(Date(times.lastUpdated))
+        } else {
+            "لم يتم التحديث بعد"
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("حالة البيانات والتحديث", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("المصدر الرسمي: وزارة الأوقاف والشؤون الدينية (mara.gov.om)", fontSize = 14.sp)
+                Text("آخر تحديث: $lastSyncFormatted", fontSize = 14.sp, color = Color(0xFF0B5D51))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("التحديث التلقائي اليومي في الخلفية", fontSize = 15.sp)
+                    Switch(checked = autoSync, onCheckedChange = onToggleAutoSync)
+                }
+
+                Button(
+                    onClick = onManualSync,
+                    enabled = !isRefreshing,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0B5D51))
+                ) {
+                    Text(if (isRefreshing) "جاري التحديث..." else "تحديث المواقيت الآن")
+                }
+            }
+        }
+    }
+}
+
+private fun calculateNextPrayer(times: DailyPrayerTimes): Pair<String, String> {
+    val now = Calendar.getInstance()
+    val prayers = listOf(
+        "الفجر" to times.fajr,
+        "الشروق" to times.sunrise,
+        "الظهر" to times.dhuhr,
+        "العصر" to times.asr,
+        "المغرب" to times.maghrib,
+        "العشاء" to times.isha
+    )
+
+    for ((name, timeStr) in prayers) {
+        val parts = timeStr.split(":")
+        if (parts.size == 2) {
+            val target = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, parts[0].toInt())
+                set(Calendar.MINUTE, parts[1].toInt())
+                set(Calendar.SECOND, 0)
+            }
+            if (target.after(now)) {
+                val diffMillis = target.timeInMillis - now.timeInMillis
+                val hours = diffMillis / (1000 * 60 * 60)
+                val minutes = (diffMillis / (1000 * 60)) % 60
+                val seconds = (diffMillis / 1000) % 60
+                return name to String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+            }
+        }
+    }
+    return "الفجر" to "غداً"
+}
