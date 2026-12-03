@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- الهلال الذهبي -->
+    <path
+        android:fillColor="#E5B94C"
+        android:pathData="M58,25 C47,25 39,33 39,44 C39,55 47,63 58,63 C52,61 48,53 48,44 C48,35 52,27 58,25 Z" />
+    <!-- النجمة الذهبية -->
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M65,37 L66.8,41 L71,41.5 L67.8,44.3 L68.7,48.5 L65,46.3 L61.3,48.5 L62.2,44.3 L59,41.5 L63.2,41 Z" />
+    <!-- قوس القبة العمانية -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,76 L74,76 L74,72 C74,62 65,56 54,52 C43,56 34,62 34,72 Z" />
+    <path
+        android:fillColor="#C59B27"
+        android:pathData="M30,76 L78,76 L78,80 L30,80 Z" />
+</vector>

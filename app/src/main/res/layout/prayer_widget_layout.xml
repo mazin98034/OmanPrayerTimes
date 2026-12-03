@@ -3,7 +3,7 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#0B5D51"
+    android:background="@drawable/widget_bg"
     android:layoutDirection="rtl"
     android:orientation="vertical"
     android:padding="14dp">
@@ -19,36 +19,45 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="مسقط"
+            android:text="مواقيت مسقط"
             android:textColor="#FFFFFF"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_next_prayer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="#26FFFFFF"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="3dp"
             android:text="القادمة: --"
             android:textColor="#FDE68A"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="8dp"
+        android:background="#26FFFFFF" />
 
     <TextView
         android:id="@+id/widget_times_row1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="الفجر: --:-- صباحاً | الظهر: --:-- مساءً"
+        android:text="الفجر: --:-- صباحاً  |  الظهر: --:-- مساءً"
         android:textColor="#FFFFFF"
-        android:textSize="12sp" />
+        android:textSize="12sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_times_row2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="العصر: --:-- مساءً | المغرب: --:-- مساءً | العشاء: --:-- مساءً"
-        android:textColor="#E6F2F0"
-        android:textSize="12sp" />
+        android:layout_marginTop="5dp"
+        android:text="العصر: --:-- مساءً  |  المغرب: --:-- مساءً  |  العشاء: --:-- مساءً"
+        android:textColor="#D9EFEA"
+        android:textSize="11.5sp" />
 </LinearLayout>
