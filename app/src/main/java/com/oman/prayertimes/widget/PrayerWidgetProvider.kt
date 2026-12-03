@@ -44,9 +44,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
-            intent.action == "com.oman.prayertimes.ACTION_REFRESH_WIDGET"
-        ) {
+        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
             updateAllWidgets(context)
         }
     }
@@ -64,11 +62,6 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 for (id in ids) {
                     manager.updateAppWidget(id, views)
                 }
-                val broadcast = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-                    componentName = component
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                }
-                context.sendBroadcast(broadcast)
             }
         }
 
