@@ -66,28 +66,19 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
-            ACTION_AUTO_TICK -> {
-                schedulePeriodicWidgetRefresh(context)
-                val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val storage = PrayerStorage(context)
-                        val saved = storage.savedPrayerTimes.first()
-                        val wilayat = OmanWilayatsRepository.wilayats
-                            .find { it.id == saved?.wilayatId }
-                            ?: OmanWilayatsRepository.wilayats.first()
-
-                        val fresh = MaraPrayerScraper().fetchPrayerTimes(wilayat).getOrNull()
-                        val finalTimes = fresh?.copy(wilayatId = wilayat.id) ?: saved
-                        if (fresh != null) {
-                            storage.savePrayerTimes(finalTimes!!)
+                ACTION_AUTO_TICK -> {
+                    schedulePeriodicWidgetRefresh(context)
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val storage = PrayerStorage(context)
+                            val saved = storage.savedPrayerTimes.first()
+                            pushViewsToAllWidgets(context, saved)
+                        } finally {
+                            pendingResult.finish()
                         }
-                        pushViewsToAllWidgets(context, finalTimes)
-                    } finally {
-                        pendingResult.finish()
                     }
                 }
-            }
             ACTION_OPEN_CLOCK -> {
                 openDeviceClockApp(context)
             }
@@ -99,28 +90,29 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         const val ACTION_AUTO_TICK = "com.oman.prayertimes.widget.ACTION_AUTO_TICK"
         const val ACTION_OPEN_CLOCK = "com.oman.prayertimes.widget.ACTION_OPEN_CLOCK"
         private const val AUTO_TICK_REQ_CODE = 7777
-        private const val INTERVAL_MILLIS = 30 * 60 * 1000L
+        private const val INTERVAL_MILLIS = 60L * 1000L
 
         fun schedulePeriodicWidgetRefresh(context: Context) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = Intent(context, PrayerWidgetProvider::class.java).apply {
                 action = ACTION_AUTO_TICK
             }
-            val pending = PendingIntent.getBroadcast(
-                context,
-                AUTO_TICK_REQ_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val triggerAt = System.currentTimeMillis() + INTERVAL_MILLIS
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val pending = PendingIntent.getBroadcast(context, AUTO_TICK_REQ_CODE, intent, flags)
+            val now = System.currentTimeMillis()
+            val nextMinute = ((now / INTERVAL_MILLIS) + 1) * INTERVAL_MILLIS + 500L
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (alarmManager.canScheduleExactAlarms()) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+                    } else {
+                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
+                    }
                 } else {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
                 }
             } catch (_: SecurityException) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending)
             }
         }
 
@@ -230,7 +222,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_next_prayer, "القادمة: $nextName")
                 views.setTextViewText(
                     R.id.widget_times_row1,
-                    "الفجر: ${TimeFormatHelper.to12HourArabic(saved.fajr)}  |  الظهر: ${TimeFormatHelper.to12HourArabic(saved.dhuhr)}"
+                    "الفجر: ${TimeFormatHelper.to12HourArabic(saved.fajr)}  |  الظهر: ${TimeFormatHelper.formatPrayerTime(saved.dhuhr, "\u0627\u0644\u0638\u0647\u0631")}"
                 )
                 views.setTextViewText(
                     R.id.widget_times_row2,
