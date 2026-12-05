@@ -8,6 +8,10 @@ object TimeFormatHelper {
         return formatPrayerTime(rawTime = time24, prayerName = "")
     }
 
+    fun to12HourArabic(time24: String, prayerName: String): String {
+        return formatPrayerTime(rawTime = time24, prayerName = prayerName)
+    }
+
     fun formatPrayerTime(rawTime: String, prayerName: String = ""): String {
         val clean = rawTime.trim()
         if (!clean.contains(":")) return clean
@@ -21,15 +25,22 @@ object TimeFormatHelper {
         val hasAmMarker = lowerClean.contains("am") || clean.contains("ص")
 
         val normalizedPrayer = prayerName.trim()
+        val isFajr = normalizedPrayer == "الفجر" || lowerClean.contains("fajr")
         val isDhuhr = normalizedPrayer == "الظهر" || lowerClean.contains("dhuhr")
         val isAfternoonOrNight = normalizedPrayer in listOf("الظهر", "العصر", "المغرب", "العشاء") ||
             lowerClean.contains("asr") || lowerClean.contains("maghrib") || lowerClean.contains("isha")
 
         var hour24 = when {
+            isFajr -> if (rawHour == 12 && hasAmMarker) 0 else rawHour.coerceIn(0, 11)
+            isDhuhr -> when {
+                rawHour == 0 -> 12
+                rawHour == 12 -> 12
+                rawHour in 1..11 -> rawHour + 12
+                else -> rawHour
+            }
             hasPmMarker && rawHour in 1..11 -> rawHour + 12
             hasPmMarker && rawHour == 12 -> 12
             hasAmMarker && rawHour == 12 -> 0
-            isDhuhr && rawHour == 12 -> 12
             isAfternoonOrNight && rawHour in 1..11 -> rawHour + 12
             else -> rawHour
         }
