@@ -148,8 +148,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         private fun pushViewsToAllWidgets(context: Context, times: DailyPrayerTimes?) {
             val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, PrayerWidgetProvider::class.java)
-            val ids = manager.getAppWidgetIds(component)
+            val ComponentName(context, PrayerWidgetProvider::class.java) = ComponentName(context, PrayerWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(ComponentName(context, PrayerWidgetProvider::class.java))
             if (ids.isEmpty()) return
             for (id in ids) {
                 manager.updateAppWidget(id, buildWidgetViews(context, times, id))
@@ -170,13 +170,13 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
                 Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-                    component = ComponentName("com.sec.android.app.clockpackage", "com.sec.android.app.clockpackage.ClockPackage")
+                    ComponentName(context, PrayerWidgetProvider::class.java) = ComponentName("com.sec.android.app.clockpackage", "com.sec.android.app.clockpackage.ClockPackage")
                 },
                 Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-                    component = ComponentName("com.google.android.deskclock", "com.android.deskclock.DeskClock")
+                    ComponentName(context, PrayerWidgetProvider::class.java) = ComponentName("com.google.android.deskclock", "com.android.deskclock.DeskClock")
                 },
                 Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-                    component = ComponentName("com.android.deskclock", "com.android.deskclock.DeskClock")
+                    ComponentName(context, PrayerWidgetProvider::class.java) = ComponentName("com.android.deskclock", "com.android.deskclock.DeskClock")
                 }
             )
 
