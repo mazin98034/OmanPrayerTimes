@@ -169,13 +169,16 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
-                Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                Intent().apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     component = ComponentName("com.sec.android.app.clockpackage", "com.sec.android.app.clockpackage.ClockPackage")
                 },
-                Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                Intent().apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     component = ComponentName("com.google.android.deskclock", "com.android.deskclock.DeskClock")
                 },
-                Intent(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                Intent().apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     component = ComponentName("com.android.deskclock", "com.android.deskclock.DeskClock")
                 }
             )
