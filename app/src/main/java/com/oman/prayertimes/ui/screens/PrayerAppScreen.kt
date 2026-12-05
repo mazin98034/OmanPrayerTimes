@@ -229,6 +229,7 @@ fun PrayerAppScreen() {
                         label = { Text("القبلة") }
                     )
             }
+                }
         ) { paddingValues ->
             Box(
                 modifier = Modifier
