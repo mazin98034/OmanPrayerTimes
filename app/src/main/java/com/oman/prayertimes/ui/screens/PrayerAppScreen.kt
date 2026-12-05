@@ -3,6 +3,9 @@ package com.oman.prayertimes.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -54,6 +57,37 @@ fun PrayerAppScreen() {
 
     val notifEnabled by storage.notifEnabled.collectAsState(initial = true)
     val notifSoundType by storage.notifSoundType.collectAsState(initial = "DEFAULT")
+    val customSoundUri by storage.customSoundUri.collectAsState(initial = null)
+    val customSoundName by storage.customSoundName.collectAsState(initial = null)
+
+    fun extractDisplayName(uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "ملف صوتي مخصص")
+    }
+
+    val pickAudioLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val name = extractDisplayName(uri)
+                storage.setCustomSound(uri.toString(), name)
+                savedTimes?.let { PrayerNotificationHelper.scheduleAllPrayers(context, it) }
+            }
+        }
+    }
     val notifDurationMin by storage.notifDurationMin.collectAsState(initial = 5)
     val notifFajr by storage.notifFajr.collectAsState(initial = true)
     val notifDhuhr by storage.notifDhuhr.collectAsState(initial = true)
@@ -187,7 +221,7 @@ fun PrayerAppScreen() {
                         onClick = { selectedTab = 2 },
                         icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
                         label = { Text("الإعدادات") }
-                    }
+                    )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
@@ -253,6 +287,10 @@ fun PrayerAppScreen() {
                                 storage.setNotifSoundType(type)
                             }
                         },
+                        customSoundName = customSoundName,
+                        onPickCustomSound = {
+                            pickAudioLauncher.launch(arrayOf("audio/*"))
+                        },
                         onChangeDurationMin = { mins ->
                             scope.launch {
                                 storage.setNotifDurationMin(mins)
@@ -277,12 +315,12 @@ fun PrayerAppScreen() {
                                         prayerTimeFormatted = TimeFormatHelper.formatPrayerTime(savedTimes?.dhuhr ?: "12:01", "\u0627\u0644\u0638\u0647\u0631"),
                                         wilayatName = currentWilayat.nameAr,
                                         notifId = 999
-                                    )
-                    3 -> QiblaCompassTab(wilayat = currentWilayat)
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    )
+                        )
+                    3 -> QiblaCompassTab(wilayat = currentWilayat)
                 }
             }
         }
@@ -528,6 +566,8 @@ fun SyncAndAdhanSettingsTab(
     onManualSync: () -> Unit,
     onToggleNotifEnabled: (Boolean) -> Unit,
     onChangeSoundType: (String) -> Unit,
+    customSoundName: String? = null,
+    onPickCustomSound: () -> Unit = {},
     onChangeDurationMin: (Int) -> Unit,
     onTogglePrayerNotif: (String, Boolean) -> Unit,
     onTestNotification: () -> Unit
@@ -571,6 +611,7 @@ fun SyncAndAdhanSettingsTab(
                         val soundOptions = listOf(
                             "DEFAULT" to "صوت الإشعارات الافتراضي",
                             "ALARM" to "نغمة تنبيه عالية",
+                            "CUSTOM" to "ملف صوتي من الهاتف",
                             "SILENT" to "صامت (بدون صوت)"
                         )
                         soundOptions.forEach { (key, label) ->
@@ -588,6 +629,41 @@ fun SyncAndAdhanSettingsTab(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(label, fontSize = 14.sp)
                             }
+                        if (soundType == "CUSTOM") {
+                            Surface(
+                                color = Color(0xFFF4F7F6),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "الملف الصوتي المختار:",
+                                            fontSize = 12.sp,
+                                            color = Color.Gray
+                                        )
+                                        Text(
+                                            text = customSoundName ?: "لم يتم اختيار ملف بعد",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = onPickCustomSound,
+                                        colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
+                                    ) {
+                                        Text("اختيار ملف", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
                         }
 
                         HorizontalDivider()
