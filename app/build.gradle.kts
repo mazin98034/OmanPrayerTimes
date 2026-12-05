@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val keystoreFilePath = System.getenv("KEYSTORE_FILE")
+val storePwd = System.getenv("KEYSTORE_PASSWORD")
+val keyAliasName = System.getenv("KEY_ALIAS")
+val keyPwd = System.getenv("KEY_PASSWORD")
+val hasReleaseSigning = !keystoreFilePath.isNullOrBlank() &&
+    !storePwd.isNullOrBlank() &&
+    !keyAliasName.isNullOrBlank() &&
+    !keyPwd.isNullOrBlank()
+
 android {
     namespace = "com.oman.prayertimes"
     compileSdk = 34
@@ -11,15 +20,35 @@ android {
         applicationId = "com.oman.prayertimes"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreFilePath!!)
+                storePassword = storePwd
+                keyAlias = keyAliasName
+                keyPassword = keyPwd
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -43,7 +72,4 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("org.jsoup:jsoup:1.18.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("com.google.android.gms:play-services-location:21.3.0")
 }
