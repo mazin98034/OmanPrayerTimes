@@ -3,15 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val keystoreFilePath = System.getenv("KEYSTORE_FILE")
-val storePwd = System.getenv("KEYSTORE_PASSWORD")
-val keyAliasName = System.getenv("KEY_ALIAS")
-val keyPwd = System.getenv("KEY_PASSWORD")
-val hasReleaseSigning = !keystoreFilePath.isNullOrBlank() &&
-    !storePwd.isNullOrBlank() &&
-    !keyAliasName.isNullOrBlank() &&
-    !keyPwd.isNullOrBlank()
-
 android {
     namespace = "com.oman.prayertimes"
     compileSdk = 34
@@ -24,28 +15,9 @@ android {
         versionName = "1.1"
     }
 
-    signingConfigs {
-        if (hasReleaseSigning) {
-            create("release") {
-                storeFile = file(keystoreFilePath!!)
-                storePassword = storePwd
-                keyAlias = keyAliasName
-                keyPassword = keyPwd
-            }
-        }
-    }
-
     buildTypes {
-        debug {
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
-        }
         release {
             isMinifyEnabled = false
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
     }
 
