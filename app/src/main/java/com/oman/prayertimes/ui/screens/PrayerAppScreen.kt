@@ -1,3 +1,4 @@
+import com.oman.prayertimes.ui.components.HijriOccasionCard
 package com.oman.prayertimes.ui.screens
 
 import android.Manifest
@@ -341,6 +342,7 @@ fun HomePrayerTab(
     val goldAccent = Color(0xFFC59B27)
 
     LazyColumn(
+        HijriOccasionCard(modifier = Modifier.padding(bottom = 8.dp))
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
