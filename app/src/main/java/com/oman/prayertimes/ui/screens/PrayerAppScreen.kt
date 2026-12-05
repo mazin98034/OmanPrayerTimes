@@ -269,7 +269,7 @@ fun PrayerAppScreen() {
                                     PrayerNotificationHelper.showAdhanNotification(
                                         context = context,
                                         prayerName = nextPrayerName,
-                                        prayerTimeFormatted = TimeFormatHelper.to12HourArabic(savedTimes?.dhuhr ?: "12:01"),
+                                        prayerTimeFormatted = TimeFormatHelper.formatPrayerTime(savedTimes?.dhuhr ?: "12:01", "\u0627\u0644\u0638\u0647\u0631"),
                                         wilayatName = currentWilayat.nameAr,
                                         notifId = 999
                                     )
@@ -388,7 +388,7 @@ fun HomePrayerTab(
         val prayerRows = listOf(
             "الفجر" to (times?.fajr?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
             "الشروق" to (times?.sunrise?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
-            "الظهر" to (times?.dhuhr?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
+            "الظهر" to (times?.dhuhr?.let { TimeFormatHelper.formatPrayerTime(it, "\u0627\u0644\u0638\u0647\u0631") } ?: "--:--"),
             "العصر" to (times?.asr?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
             "المغرب" to (times?.maghrib?.let(TimeFormatHelper::to12HourArabic) ?: "--:--"),
             "العشاء" to (times?.isha?.let(TimeFormatHelper::to12HourArabic) ?: "--:--")

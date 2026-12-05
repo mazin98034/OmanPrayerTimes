@@ -72,7 +72,7 @@ class MaraPrayerScraper {
                 if (parsedTimes != null && parsedTimes.size == 6) {
                     val fajr24 = normalizeTo24h(parsedTimes[0], isAfternoon = false)
                     val sunrise24 = normalizeTo24h(parsedTimes[1], isAfternoon = false)
-                    val dhuhr24 = normalizeTo24h(parsedTimes[2], isAfternoon = false)
+                    val dhuhr24 = normalizeTo24h(parsedTimes[2], isAfternoon = true)
                     val asr24 = normalizeTo24h(parsedTimes[3], isAfternoon = true)
                     val maghrib24 = normalizeTo24h(parsedTimes[4], isAfternoon = true)
                     val isha24 = normalizeTo24h(parsedTimes[5], isAfternoon = true)
