@@ -187,8 +187,13 @@ fun PrayerAppScreen() {
                         onClick = { selectedTab = 2 },
                         icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
                         label = { Text("الإعدادات") }
+                    }
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.Explore, contentDescription = null) },
+                        label = { Text("القبلة") }
                     )
-                }
             }
         ) { paddingValues ->
             Box(
@@ -273,6 +278,7 @@ fun PrayerAppScreen() {
                                         wilayatName = currentWilayat.nameAr,
                                         notifId = 999
                                     )
+                    3 -> QiblaCompassTab(wilayat = currentWilayat)
                                 }
                             }
                         }
