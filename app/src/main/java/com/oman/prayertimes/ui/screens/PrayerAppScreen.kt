@@ -806,3 +806,4 @@ private fun calculateNextPrayer(times: DailyPrayerTimes): Pair<String, String> {
     }
     return "الفجر" to "غداً"
 }
+}
