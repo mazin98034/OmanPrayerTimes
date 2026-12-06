@@ -233,7 +233,7 @@ fun PrayerAppScreen() {
                     NavigationBarItem(
                         selected = selectedTab == 4,
                         onClick = { selectedTab = 4 },
-                        icon = { Icon(imageVector = Icons.Outlined.CalendarMonth, contentDescription = "المناسبات") },
+                        icon = { Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "المناسبات") },
                         label = { Text("المناسبات") }
                     )
             }
