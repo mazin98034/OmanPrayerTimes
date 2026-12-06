@@ -1,6 +1,5 @@
 package com.oman.prayertimes.ui.screens
 import com.oman.prayertimes.ui.components.OccasionsCalendarTab
-import com.oman.prayertimes.ui.components.HijriOccasionCard
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -355,8 +354,6 @@ fun HomePrayerTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            HijriOccasionCard()
-        }
         item {
             Card(
                 shape = RoundedCornerShape(24.dp),

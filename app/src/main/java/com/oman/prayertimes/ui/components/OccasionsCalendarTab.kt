@@ -1,7 +1,6 @@
 package com.oman.prayertimes.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -215,6 +213,32 @@ fun OccasionsCalendarTab(
                                     val isSelected = date == selectedDate
                                     val isToday = date == today
 
+                                    val cellColor = when {
+                                        isSelected -> MaterialTheme.colorScheme.primary
+                                        hasOccasion -> MaterialTheme.colorScheme.tertiaryContainer
+                                        isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                        else -> MaterialTheme.colorScheme.surface
+                                    }
+
+                                    val cellBorder = when {
+                                        isSelected -> null
+                                        hasOccasion -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary)
+                                        isToday -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                        else -> null
+                                    }
+
+                                    val contentColor = when {
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                        hasOccasion -> MaterialTheme.colorScheme.onTertiaryContainer
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+
+                                    val subColor = when {
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                        hasOccasion -> MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
@@ -222,26 +246,9 @@ fun OccasionsCalendarTab(
                                             .clip(RoundedCornerShape(10.dp))
                                             .clickable { selectedDate = date },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = when {
-                                            isSelected -> MaterialTheme.colorScheme.primary
-                                            isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                            else -> MaterialTheme.colorScheme.surface
-                                        },
-                                        border = if (isToday && !isSelected) {
-                                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                                        } else null
+                                        color = cellColor,
+                                        border = cellBorder
                                     ) {
-                                        val contentColor = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
-                                        val subColor = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -258,20 +265,9 @@ fun OccasionsCalendarTab(
                                             Text(
                                                 text = "$hijriDay هـ",
                                                 style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (hasOccasion) FontWeight.SemiBold else FontWeight.Normal,
                                                 color = subColor
                                             )
-                                            if (hasOccasion) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                                            else MaterialTheme.colorScheme.tertiary
-                                                        )
-                                                )
-                                            }
                                         }
                                     }
                                 }
