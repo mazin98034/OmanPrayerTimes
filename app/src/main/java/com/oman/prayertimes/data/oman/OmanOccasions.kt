@@ -18,14 +18,16 @@ data class UpcomingOmanOccasion(
 
 object OmanOccasionsRepository {
     val occasions: List<OmanOccasion> = listOf(
-        OmanOccasion("يوم البيئة العماني", 1, 8, "الاحتفاء بالبيئة العمانية وتعزيز الوعي البيئي والاستدامة"),
         OmanOccasion("يوم تولي مقاليد الحكم", 1, 11, "ذكرى تولي حضرة صاحب الجلالة السلطان هيثم بن طارق المعظم مقاليد الحكم"),
+        OmanOccasion("يوم المعلم", 2, 24, "الاحتفاء بالمعلم ودوره التربوي والتعليمي في سلطنة عمان"),
         OmanOccasion("اليوم العماني للمرأة", 10, 17, "تقدير وإبراز إسهامات المرأة العمانية في مسيرة التنمية"),
-        OmanOccasion("يوم الشباب العماني", 10, 26, "الاحتفاء بطاقات الشباب العماني ودورهم في بناء المستقبل"),
-        OmanOccasion("يوم الشجرة", 10, 31, "تعزيز التشجير والغطاء النباتي والحفاظ على البيئة"),
         OmanOccasion("اليوم الوطني العماني", 11, 20, "الاحتفال باليوم الوطني لسلطنة عمان"),
         OmanOccasion("يوم القوات المسلحة العمانية", 12, 11, "الاحتفاء بقوات السلطان المسلحة ودورها الوطني")
     )
+
+    fun getOccasionsOnDate(date: LocalDate): List<OmanOccasion> {
+        return occasions.filter { it.month == date.monthValue && it.day == date.dayOfMonth }
+    }
 
     fun getNextOccasion(fromDate: LocalDate = LocalDate.now()): UpcomingOmanOccasion? {
         val candidates = listOf(fromDate.year, fromDate.year + 1).flatMap { year ->

@@ -1,4 +1,5 @@
 package com.oman.prayertimes.ui.screens
+import com.oman.prayertimes.ui.components.OccasionsCalendarTab
 import com.oman.prayertimes.ui.components.HijriOccasionCard
 
 import android.Manifest
@@ -229,6 +230,12 @@ fun PrayerAppScreen() {
                         icon = { Icon(Icons.Default.Explore, contentDescription = null) },
                         label = { Text("القبلة") }
                     )
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick = { selectedTab = 4 },
+                        icon = { Icon(imageVector = Icons.Outlined.CalendarMonth, contentDescription = "المناسبات") },
+                        label = { Text("المناسبات") }
+                    )
             }
                 }
         ) { paddingValues ->
@@ -323,6 +330,7 @@ fun PrayerAppScreen() {
                             }
                         )
                     3 -> QiblaCompassTab(wilayat = currentWilayat)
+                    4 -> OccasionsCalendarTab()
                 }
             }
         }

@@ -57,6 +57,13 @@ object HijriOccasionsRepository {
         else -> ""
     }
 
+    fun getOccasionsOnDate(date: LocalDate): List<HijriOccasion> {
+        val hijrah = HijrahChronology.INSTANCE.date(date)
+        val hMonth = hijrah.get(ChronoField.MONTH_OF_YEAR)
+        val hDay = hijrah.get(ChronoField.DAY_OF_MONTH)
+        return occasions.filter { it.month == hMonth && it.day == hDay }
+    }
+
     fun getNextOccasion(fromDate: LocalDate = LocalDate.now()): UpcomingHijriOccasion? {
         val currentHijri = HijrahChronology.INSTANCE.date(fromDate)
         val currentYear = currentHijri.get(ChronoField.YEAR)
