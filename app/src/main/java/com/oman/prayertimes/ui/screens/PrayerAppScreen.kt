@@ -354,7 +354,6 @@ fun HomePrayerTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-        item {
             Card(
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
