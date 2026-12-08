@@ -38,10 +38,10 @@ jobs:
         env:
           KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KS" ]; then
-            mkdir -p ~/.android
-            echo "$KS" | base64 -d > ~/.android/debug.keystore
-          fi
+          mkdir -p ~/.android
+          if [ -z "$KS" ]; then echo "NO KEY: secret is empty"; exit 1; fi
+          echo "$KS" | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i "SHA-256"
 
       - name: Apply version
         run: |
