@@ -35,7 +35,7 @@ object TimeFormatHelper {
             isDhuhr -> when {
                 rawHour == 0 -> 12
                 rawHour == 12 -> 12
-                rawHour in 1..11 -> rawHour + 12
+                rawHour in 1..10 -> rawHour + 12
                 else -> rawHour
             }
             hasPmMarker && rawHour in 1..11 -> rawHour + 12
