@@ -27,6 +27,13 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Compute version
+        run: |
+          CUR=$(cat version.txt 2>/dev/null || echo "1.2")
+          NEW="${CUR%%.*}.$(( ${CUR##*.} + 1 ))"
+          echo "VERSION_NAME=$NEW" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+
       - name: Use my signing key
         env:
           KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
@@ -36,13 +43,19 @@ jobs:
             echo "$KS" | base64 -d > ~/.android/debug.keystore
           fi
 
+      - name: Apply version
+        run: |
+          sed -i "s/versionCode = [0-9]*/versionCode = $VERSION_CODE/; s/versionName = \".*\"/versionName = \"$VERSION_NAME\"/" app/build.gradle.kts
+          sed -i 's|آخر تحديث: \$lastSyncFormatted"|آخر تحديث: $lastSyncFormatted • الإصدار '"$VERSION_NAME"'"|' app/src/main/java/com/oman/prayertimes/ui/screens/PrayerAppScreen.kt
+          grep -n "versionCode\|versionName" app/build.gradle.kts
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OmanPrayerTimes-APK
+          name: OmanPrayerTimes-v${{ env.VERSION_NAME }}
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish APK to GitHub Release on Tag Push
@@ -50,3 +63,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Save new version number
+        if: github.ref == 'refs/heads/main' && success()
+        run: |
+          echo "$VERSION_NAME" > version.txt
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add version.txt
+          git commit -m "Version $VERSION_NAME" || exit 0
+          git push || (git pull --rebase && git push)
