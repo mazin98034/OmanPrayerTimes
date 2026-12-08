@@ -27,6 +27,15 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Use my signing key
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p ~/.android
+            echo "$KS" | base64 -d > ~/.android/debug.keystore
+          fi
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
