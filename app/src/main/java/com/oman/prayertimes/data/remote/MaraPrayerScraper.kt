@@ -26,10 +26,12 @@ class MaraPrayerScraper {
 
             try {
                 // 1. جلب الصفحة أولاً لاستخراج قيمة CityID المطابقة للولاية
-                val initialDoc = Jsoup.connect(baseUrl)
-                    .userAgent(userAgent)
-                    .timeout(12000)
-                    .get()
+                val initialDoc = retryOnce {
+                    Jsoup.connect(baseUrl)
+                        .userAgent(userAgent)
+                        .timeout(12000)
+                        .get()
+                }
 
                 val cityIdValue = resolveCityId(initialDoc, wilayat.nameAr)
 
@@ -44,11 +46,13 @@ class MaraPrayerScraper {
                     postData["CityID"] = cityIdValue
                 }
 
-                val doc = Jsoup.connect(baseUrl)
-                    .userAgent(userAgent)
-                    .data(postData)
-                    .timeout(12000)
-                    .post()
+                val doc = retryOnce {
+                    Jsoup.connect(baseUrl)
+                        .userAgent(userAgent)
+                        .data(postData)
+                        .timeout(12000)
+                        .post()
+                }
 
                 val rows = doc.select("table tr")
                 var parsedTimes: List<String>? = null
@@ -69,13 +73,14 @@ class MaraPrayerScraper {
                     }
                 }
 
-                if (parsedTimes != null && parsedTimes.size == 6) {
-                    val fajr24 = normalizeTo24h(parsedTimes[0], isAfternoon = false)
-                    val sunrise24 = normalizeTo24h(parsedTimes[1], isAfternoon = false)
-                    val dhuhr24 = normalizeTo24h(parsedTimes[2], isAfternoon = true)
-                    val asr24 = normalizeTo24h(parsedTimes[3], isAfternoon = true)
-                    val maghrib24 = normalizeTo24h(parsedTimes[4], isAfternoon = true)
-                    val isha24 = normalizeTo24h(parsedTimes[5], isAfternoon = true)
+                val scraped = parsedTimes?.takeIf { it.size == 6 }?.let { normalizeSequence(it) }
+                if (scraped != null && isValidDay(scraped)) {
+                    val fajr24 = fmtMinutes(scraped[0])
+                    val sunrise24 = fmtMinutes(scraped[1])
+                    val dhuhr24 = fmtMinutes(scraped[2])
+                    val asr24 = fmtMinutes(scraped[3])
+                    val maghrib24 = fmtMinutes(scraped[4])
+                    val isha24 = fmtMinutes(scraped[5])
 
                     Result.success(
                         DailyPrayerTimes(
@@ -96,7 +101,7 @@ class MaraPrayerScraper {
                         calculateOmanAstronomicalTimes(
                             wilayat,
                             todayGregorian,
-                            "حساب يومي معاير (لم يتم العثور على صف المواقيت)"
+                            "حساب يومي معاير (تعذر التحقق من مواقيت الموقع)"
                         )
                     )
                 }
@@ -110,6 +115,34 @@ class MaraPrayerScraper {
                 )
             }
         }
+
+    private fun <T> retryOnce(block: () -> T): T =
+        try { block() } catch (e: Exception) { Thread.sleep(1500); block() }
+
+    // يحوّل الأوقات الستة إلى دقائق مع ضمان أن كل وقت يأتي بعد الذي قبله (يعالج نظام 12/24 ساعة)
+    private fun normalizeSequence(raw: List<String>): List<Int>? {
+        val out = ArrayList<Int>()
+        for ((i, s) in raw.withIndex()) {
+            val p = s.trim().split(":")
+            if (p.size != 2) return null
+            val h = p[0].toIntOrNull() ?: return null
+            val m = p[1].toIntOrNull() ?: return null
+            var t = (if (i == 0 && h == 12) 0 else h) * 60 + m
+            if (i > 0 && t <= out[i - 1]) t += 720
+            out.add(t)
+        }
+        return out
+    }
+
+    // فحص منطقي: الترتيب صحيح والفواصل بين الصلوات معقولة، وإلا لا نعتمد البيانات
+    private fun isValidDay(t: List<Int>): Boolean {
+        if (t.size != 6) return false
+        for (i in 1 until 6) if (t[i] <= t[i - 1]) return false
+        return t[0] in 150..420 && t[2] in 660..840 &&
+            (t[3] - t[2]) in 120..300 && (t[4] - t[3]) in 60..240 && (t[5] - t[4]) in 40..150
+    }
+
+    private fun fmtMinutes(t: Int): String = String.format(Locale.US, "%02d:%02d", t / 60, t % 60)
 
     private fun resolveCityId(doc: org.jsoup.nodes.Document, wilayatName: String): String? {
         val cleanTarget = normalizeArabic(wilayatName)
@@ -217,7 +250,7 @@ class MaraPrayerScraper {
 
     private fun asrHourAngle(lat: Double, decl: Double, shadowFactor: Double): Double {
         val diffRad = Math.toRadians(abs(lat - decl))
-        val angle = -Math.toDegrees(atan(1.0 / (shadowFactor + tan(diffRad))))
+        val angle = Math.toDegrees(atan(1.0 / (shadowFactor + tan(diffRad))))
         return hourAngle(lat, decl, angle)
     }
 
