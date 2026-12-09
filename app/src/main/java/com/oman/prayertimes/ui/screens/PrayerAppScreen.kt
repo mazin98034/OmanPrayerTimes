@@ -210,7 +210,7 @@ fun PrayerAppScreen() {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = Color.White) {
+                ModalDrawerSheet(modifier = Modifier.width(240.dp), drawerContainerColor = Color.White) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -686,55 +686,61 @@ fun SyncAndAdhanSettingsTab(
                             "SILENT" to "صامت (بدون صوت)"
                         )
                         soundOptions.forEach { (key, label) ->
+                            val selectKey = {
+                                if (key == "CUSTOM" && customSoundName == null) onPickCustomSound()
+                                else onChangeSoundType(key)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onChangeSoundType(key) }
+                                    .clickable { selectKey() }
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
                                     selected = soundType == key,
-                                    onClick = { onChangeSoundType(key) }
+                                    onClick = { selectKey() }
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(label, fontSize = 14.sp)
                             }
-                        if (soundType == "CUSTOM") {
-                            Surface(
-                                color = Color(0xFFF4F7F6),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
+                            if (key == "CUSTOM" && soundType == "CUSTOM") {
+                                Surface(
+                                    color = Color(0xFFF4F7F6),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(start = 40.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "الملف الصوتي المختار:",
-                                            fontSize = 12.sp,
-                                            color = Color.Gray
-                                        )
-                                        Text(
-                                            text = customSoundName ?: "لم يتم اختيار ملف بعد",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Button(
-                                        onClick = onPickCustomSound,
-                                        colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("اختيار ملف", fontSize = 12.sp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "الملف الحالي:",
+                                                fontSize = 12.sp,
+                                                color = Color.Gray
+                                            )
+                                            Text(
+                                                text = customSoundName ?: "لم يتم اختيار ملف بعد",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = onPickCustomSound,
+                                            colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
+                                        ) {
+                                            Text("تغيير الملف", fontSize = 12.sp)
+                                        }
                                     }
                                 }
                             }
-                        }
                         }
 
                         HorizontalDivider()
