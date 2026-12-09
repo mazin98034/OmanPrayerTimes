@@ -38,10 +38,11 @@ jobs:
         env:
           KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          mkdir -p ~/.android
           if [ -z "$KS" ]; then echo "NO KEY: secret is empty"; exit 1; fi
-          echo "$KS" | base64 -d > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i "SHA-256"
+          echo "$KS" | base64 -d > app/my.keystore
+          keytool -list -keystore app/my.keystore -storepass android | grep -i "SHA-256"
+          sed -i '0,/^android {/s//android {\n    signingConfigs {\n        getByName("debug") {\n            storeFile = file("my.keystore")\n            storePassword = "android"\n            keyAlias = "androiddebugkey"\n            keyPassword = "android"\n        }\n    }/' app/build.gradle.kts
+          grep -n -A9 "^android {" app/build.gradle.kts
 
       - name: Apply version
         run: |
