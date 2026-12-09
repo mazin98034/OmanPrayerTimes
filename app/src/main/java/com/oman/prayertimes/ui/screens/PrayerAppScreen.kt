@@ -1,4 +1,5 @@
 package com.oman.prayertimes.ui.screens
+import com.oman.prayertimes.ui.components.AboutTab
 import com.oman.prayertimes.ui.components.OccasionsCalendarTab
 
 import android.Manifest
@@ -7,6 +8,7 @@ import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -97,6 +99,9 @@ fun PrayerAppScreen() {
     val notifIsha by storage.notifIsha.collectAsState(initial = true)
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    BackHandler(enabled = selectedTab != 0) { selectedTab = 0 }
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
     var currentWilayat by remember { mutableStateOf(OmanWilayatsRepository.wilayats.first()) }
     var isRefreshing by remember { mutableStateOf(false) }
     var countdownText by remember { mutableStateOf("--:--:--") }
@@ -202,7 +207,74 @@ fun PrayerAppScreen() {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(drawerContainerColor = Color.White) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF0B5D51), Color(0xFF073D35))))
+                            .padding(horizontal = 20.dp, vertical = 28.dp)
+                    ) {
+                        Text("🕌", fontSize = 40.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("مواقيت الصلاة", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("سلطنة عُمان", fontSize = 14.sp, color = Color(0xFFE2E8F0))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    listOf(
+                        Triple(1, "الولايات", Icons.Default.LocationOn),
+                        Triple(2, "الإعدادات", Icons.Default.Notifications),
+                        Triple(5, "عن التطبيق", Icons.Default.Info)
+                    ).forEach { (index, title, icon) ->
+                        NavigationDrawerItem(
+                            label = { Text(title) },
+                            icon = { Icon(icon, contentDescription = null) },
+                            selected = selectedTab == index,
+                            onClick = {
+                                selectedTab = index
+                                scope.launch { drawerState.close() }
+                            },
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = Color(0xFFD7EFEA),
+                                selectedTextColor = Color(0xFF0B5D51),
+                                selectedIconColor = Color(0xFF0B5D51)
+                            ),
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        )
+                    }
+                }
+            }
+        ) {
         Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            when (selectedTab) {
+                                1 -> "الولايات"
+                                2 -> "الإعدادات"
+                                3 -> "القبلة"
+                                4 -> "المناسبات"
+                                5 -> "عن التطبيق"
+                                else -> "مواقيت الصلاة"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Default.Menu, contentDescription = "القائمة")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF0B5D51),
+                        titleContentColor = Color.White,
+                        navigationIconContentColor = Color.White
+                    )
+                )
+            },
             bottomBar = {
                 NavigationBar(containerColor = Color.White) {
                     NavigationBarItem(
@@ -210,18 +282,6 @@ fun PrayerAppScreen() {
                         onClick = { selectedTab = 0 },
                         icon = { Icon(Icons.Default.AccessTime, contentDescription = null) },
                         label = { Text("المواقيت") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
-                        label = { Text("الولايات") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
-                        label = { Text("الإعدادات") }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
@@ -235,8 +295,8 @@ fun PrayerAppScreen() {
                         icon = { Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = "المناسبات") },
                         label = { Text("المناسبات") }
                     )
-            }
                 }
+            }
         ) { paddingValues ->
             Box(
                 modifier = Modifier
@@ -330,8 +390,10 @@ fun PrayerAppScreen() {
                         )
                     3 -> QiblaCompassTab(wilayat = currentWilayat)
                     4 -> OccasionsCalendarTab()
+                    5 -> AboutTab()
                 }
             }
+        }
         }
     }
 }
