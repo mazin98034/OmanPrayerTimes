@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.AlarmClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.widget.RemoteViews
 import com.oman.prayertimes.MainActivity
 import com.oman.prayertimes.R
@@ -220,17 +223,11 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     )
                 )
                 views.setTextViewText(R.id.widget_next_prayer, "القادمة: $nextName")
-                views.setTextViewText(
-                    R.id.widget_times_row1,
-                    "الفجر: ${TimeFormatHelper.to12HourArabic(saved.fajr)}  |  الظهر: ${TimeFormatHelper.formatPrayerTime(saved.dhuhr, "\u0627\u0644\u0638\u0647\u0631")}"
-                )
-                views.setTextViewText(
-                    R.id.widget_times_row2,
-                    "العصر: ${TimeFormatHelper.to12HourArabic(saved.asr)}  |  المغرب: ${TimeFormatHelper.to12HourArabic(saved.maghrib)}  |  العشاء: ${TimeFormatHelper.to12HourArabic(saved.isha)}"
-                )
+                bindPrayerTiles(views, saved, nextName)
             } else {
                 views.setTextViewText(R.id.widget_dates, "بانتظار التحديث...")
                 views.setTextViewText(R.id.widget_next_prayer, "القادمة: --")
+                bindPrayerTiles(views, null, "")
             }
 
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -267,6 +264,47 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPending)
 
             return views
+        }
+
+        private fun timeSpan(raw: String?, kind: Int): CharSequence {
+            val p = raw?.split(":")
+            val h0 = p?.getOrNull(0)?.trim()?.toIntOrNull()
+            val m = p?.getOrNull(1)?.trim()?.toIntOrNull()
+            if (h0 == null || m == null) return "--:--"
+            var h = h0
+            if (kind == 0 && h == 12) h = 0
+            if (kind == 1 && h in 1..10) h += 12
+            if (kind >= 2 && h in 1..11) h += 12
+            val h12 = if (h % 12 == 0) 12 else h % 12
+            val t = String.format(Locale.US, "%d:%02d", h12, m)
+            val period = if (h < 12) "ص" else "م"
+            return SpannableString("$t $period").apply {
+                setSpan(RelativeSizeSpan(0.62f), t.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+
+        private fun bindPrayerTiles(views: RemoteViews, saved: DailyPrayerTimes?, nextName: String) {
+            val items = listOf(
+                Triple("الفجر", saved?.fajr, 0),
+                Triple("الظهر", saved?.dhuhr, 1),
+                Triple("العصر", saved?.asr, 2),
+                Triple("المغرب", saved?.maghrib, 3),
+                Triple("العشاء", saved?.isha, 4)
+            )
+            val boxes = intArrayOf(R.id.p1_box, R.id.p2_box, R.id.p3_box, R.id.p4_box, R.id.p5_box)
+            val names = intArrayOf(R.id.p1_name, R.id.p2_name, R.id.p3_name, R.id.p4_name, R.id.p5_name)
+            val times = intArrayOf(R.id.p1_time, R.id.p2_time, R.id.p3_time, R.id.p4_time, R.id.p5_time)
+            items.forEachIndexed { i, (name, raw, kind) ->
+                val isNext = saved != null && name == nextName
+                views.setTextViewText(names[i], name)
+                views.setTextViewText(times[i], timeSpan(raw, kind))
+                views.setInt(
+                    boxes[i], "setBackgroundResource",
+                    if (isNext) R.drawable.widget_tile_next else R.drawable.widget_tile
+                )
+                views.setTextColor(names[i], if (isNext) 0xFF073D35.toInt() else 0xFFD9EFEA.toInt())
+                views.setTextColor(times[i], if (isNext) 0xFF073D35.toInt() else 0xFFFFFFFF.toInt())
+            }
         }
 
         private fun findNextPrayerName(prayers: List<Pair<String, String>>): String {
