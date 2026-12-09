@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // غيّر الاسم هنا ليظهر في التبويب
-private const val DEVELOPER_NAME = "مازن"
+private const val DEVELOPER_NAME = "مازن الكلباني"
 
 @Composable
 fun AboutTab(modifier: Modifier = Modifier) {
