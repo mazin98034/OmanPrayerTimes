@@ -2,6 +2,7 @@ package com.oman.prayertimes.worker
 
 import android.content.Context
 import androidx.work.*
+import com.oman.prayertimes.data.hijri.HijriOccasionsRepository
 import com.oman.prayertimes.data.local.PrayerStorage
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
 import com.oman.prayertimes.data.remote.MaraPrayerScraper
@@ -16,6 +17,7 @@ class DailyPrayerSyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        HijriOccasionsRepository.init(applicationContext)
         val storage = PrayerStorage(applicationContext)
         val scraper = MaraPrayerScraper()
 
