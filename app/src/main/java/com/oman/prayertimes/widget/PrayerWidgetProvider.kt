@@ -15,6 +15,7 @@ import android.text.style.RelativeSizeSpan
 import android.widget.RemoteViews
 import com.oman.prayertimes.MainActivity
 import com.oman.prayertimes.R
+import com.oman.prayertimes.data.hijri.HijriOccasionsRepository
 import com.oman.prayertimes.data.local.PrayerStorage
 import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
@@ -120,6 +121,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         }
 
         suspend fun refreshFromSourceAndUpdate(context: Context) {
+            HijriOccasionsRepository.init(context)
             val storage = PrayerStorage(context)
             val saved = storage.savedPrayerTimes.first()
             val wilayat = OmanWilayatsRepository.wilayats
