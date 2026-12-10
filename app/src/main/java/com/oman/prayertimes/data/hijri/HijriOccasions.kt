@@ -66,6 +66,18 @@ object HijriOccasionsRepository {
                 return
             }
         }
+        // يوم 30 عند الوزارة غير موجود في أم القرى إذا كان الشهر عندها 29 يومًا،
+        // فنطابق بدلًا منه أول يوم من الشهر التالي (غدًا بحساب الوزارة).
+        if (day == 30) {
+            val nextMonth = if (month == 12) 1 else month + 1
+            for (c in intArrayOf(-1, 0, -2, 1, 2)) {
+                val h = HijrahChronology.INSTANCE.date(today.plusDays(c.toLong() + 1))
+                if (h.get(ChronoField.DAY_OF_MONTH) == 1 && h.get(ChronoField.MONTH_OF_YEAR) == nextMonth) {
+                    setDayOffset(c)
+                    return
+                }
+            }
+        }
     }
 
     /** يحوّل اسم الشهر الهجري العربي (بأي صياغة شائعة) إلى رقمه، أو null. */
