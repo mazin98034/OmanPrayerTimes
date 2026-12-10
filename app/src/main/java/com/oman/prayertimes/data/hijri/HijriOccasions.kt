@@ -1,5 +1,6 @@
 package com.oman.prayertimes.data.hijri
 
+import android.content.Context
 import java.time.LocalDate
 import java.time.chrono.HijrahChronology
 import java.time.chrono.HijrahDate
@@ -21,6 +22,75 @@ data class UpcomingHijriOccasion(
 )
 
 object HijriOccasionsRepository {
+
+    private const val PREFS_NAME = "hijri_prefs"
+    private const val KEY_DAY_OFFSET = "hijri_day_offset"
+
+    @Volatile
+    private var appContext: Context? = null
+
+    // فرق الأيام بين تقويم أم القرى (المدمج في أندرويد) وإعلان وزارة الأوقاف.
+    // يُضبط تلقائيًا من صفحة الوزارة كلما نجح الجلب، ويُحفظ في الجهاز.
+    @Volatile
+    private var offset: Int = 0
+
+    /** استدعِها عند بدء التطبيق وعند بدء المزامنة الخلفية. */
+    fun init(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        offset = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_DAY_OFFSET, 0).coerceIn(-2, 2)
+    }
+
+    fun getDayOffset(): Int = offset
+
+    fun setDayOffset(value: Int) {
+        offset = value.coerceIn(-2, 2)
+        appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?.edit()?.putInt(KEY_DAY_OFFSET, offset)?.apply()
+    }
+
+    /** تحويل التاريخ الميلادي إلى هجري مع تطبيق تصحيح الوزارة. */
+    fun toHijri(date: LocalDate): HijrahDate =
+        HijrahChronology.INSTANCE.date(date.plusDays(offset.toLong()))
+
+    /**
+     * يعاير الفرق من تاريخ الوزارة المقروء من موقعها (يوم + رقم شهر) لليوم الحالي.
+     * يُهمَل إن لم يطابق أيًّا من الفروق المعقولة (-2..+2) حمايةً من قراءة خاطئة.
+     */
+    fun calibrateFromSite(day: Int, month: Int, today: LocalDate = LocalDate.now()) {
+        for (c in intArrayOf(0, -1, 1, -2, 2)) {
+            val h = HijrahChronology.INSTANCE.date(today.plusDays(c.toLong()))
+            if (h.get(ChronoField.DAY_OF_MONTH) == day && h.get(ChronoField.MONTH_OF_YEAR) == month) {
+                setDayOffset(c)
+                return
+            }
+        }
+    }
+
+    /** يحوّل اسم الشهر الهجري العربي (بأي صياغة شائعة) إلى رقمه، أو null. */
+    fun monthNumberFromArabic(raw: String): Int? {
+        val n = raw
+            .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+            .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+            .replace("ى", "ي").replace("ة", "ه")
+            .replace(Regex("\\s+"), " ").trim()
+        return when {
+            n.startsWith("محرم") -> 1
+            n.startsWith("صفر") -> 2
+            n.startsWith("ربيع") && (n.contains("الاول") || n.endsWith("اول")) -> 3
+            n.startsWith("ربيع") -> 4
+            n.startsWith("جمادي") && (n.contains("الاولي") || n.contains("الاول")) -> 5
+            n.startsWith("جمادي") -> 6
+            n.startsWith("رجب") -> 7
+            n.startsWith("شعبان") -> 8
+            n.startsWith("رمضان") -> 9
+            n.startsWith("شوال") -> 10
+            n.startsWith("ذو القعد") -> 11
+            n.startsWith("ذو الحج") -> 12
+            else -> null
+        }
+    }
     val occasions: List<HijriOccasion> = listOf(
         HijriOccasion("رأس السنة الهجرية", 1, 1, "بداية العام الهجري الجديد"),
         HijriOccasion("يوم عاشوراء", 1, 10, "عاشر شهر محرم الحرام"),
@@ -34,7 +104,7 @@ object HijriOccasionsRepository {
     )
 
     fun formatCurrentHijriDate(date: LocalDate = LocalDate.now()): String {
-        val hijrah = HijrahChronology.INSTANCE.date(date)
+        val hijrah = toHijri(date)
         val day = hijrah.get(ChronoField.DAY_OF_MONTH)
         val month = hijrah.get(ChronoField.MONTH_OF_YEAR)
         val year = hijrah.get(ChronoField.YEAR)
@@ -58,21 +128,21 @@ object HijriOccasionsRepository {
     }
 
     fun getOccasionsOnDate(date: LocalDate): List<HijriOccasion> {
-        val hijrah = HijrahChronology.INSTANCE.date(date)
+        val hijrah = toHijri(date)
         val hMonth = hijrah.get(ChronoField.MONTH_OF_YEAR)
         val hDay = hijrah.get(ChronoField.DAY_OF_MONTH)
         return occasions.filter { it.month == hMonth && it.day == hDay }
     }
 
     fun getNextOccasion(fromDate: LocalDate = LocalDate.now()): UpcomingHijriOccasion? {
-        val currentHijri = HijrahChronology.INSTANCE.date(fromDate)
+        val currentHijri = toHijri(fromDate)
         val currentYear = currentHijri.get(ChronoField.YEAR)
 
         val candidates = listOf(currentYear, currentYear + 1).flatMap { year ->
             occasions.mapNotNull { occasion ->
                 runCatching {
                     val targetHijri: HijrahDate = HijrahChronology.INSTANCE.date(year, occasion.month, occasion.day)
-                    val targetGregorian = LocalDate.from(targetHijri)
+                    val targetGregorian = LocalDate.from(targetHijri).minusDays(offset.toLong())
                     val diffDays = ChronoUnit.DAYS.between(fromDate, targetGregorian)
                     if (diffDays >= 0) {
                         UpcomingHijriOccasion(
