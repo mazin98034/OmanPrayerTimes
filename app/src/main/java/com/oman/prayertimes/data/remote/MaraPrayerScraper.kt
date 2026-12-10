@@ -1,5 +1,6 @@
 package com.oman.prayertimes.data.remote
 
+import com.oman.prayertimes.data.hijri.HijriOccasionsRepository
 import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayat
 import kotlinx.coroutines.Dispatchers
@@ -59,9 +60,19 @@ class MaraPrayerScraper {
                 var hijriFromPage: String? = null
 
                 val bodyText = doc.text()
-                val hijriMatch = Regex("""\d{1,2}\s+[\u0600-\u06FF]+\s+\d{4}\s*هجرى?""").find(bodyText)
+                // الأشهر قد تكون كلمتين (جمادى الآخرة، ربيع الأول، ذو الحجة...)
+                val hijriMatch = Regex(
+                    """(\d{1,2})\s+((?:[\u0600-\u06FF]+\s+){1,2}?)(\d{4})\s*(?:هجرى|هجري|هجرية|هـ)"""
+                ).find(bodyText)
                 if (hijriMatch != null) {
-                    hijriFromPage = hijriMatch.value.replace("هجرى", "هـ").replace("هجري", "هـ")
+                    val d = hijriMatch.groupValues[1].toIntOrNull()
+                    val mName = hijriMatch.groupValues[2].trim()
+                    val y = hijriMatch.groupValues[3]
+                    val mNum = HijriOccasionsRepository.monthNumberFromArabic(mName)
+                    if (d != null && mNum != null) {
+                        HijriOccasionsRepository.calibrateFromSite(d, mNum)
+                        hijriFromPage = "$d ${HijriOccasionsRepository.hijriMonthNameAr(mNum)} $y هـ"
+                    }
                 }
 
                 for (row in rows) {
@@ -264,13 +275,10 @@ class MaraPrayerScraper {
         return String.format(Locale.US, "%02d:%02d", hrs, mins)
     }
 
-    private fun getHijriDateFormatted(): String {
-        return try {
-            val hijriDate = java.time.chrono.HijrahDate.now()
-            val formatter = java.time.format.DateTimeFormatter.ofPattern("dd MMMM yyyy هـ", Locale("ar"))
-            hijriDate.format(formatter)
-        } catch (e: Exception) {
-            "التقويم الهجري"
-        }
+    // عند تعذر قراءة تاريخ الوزارة نستخدم أم القرى مع آخر تصحيح معاير من الموقع
+    private fun getHijriDateFormatted(): String = try {
+        HijriOccasionsRepository.formatCurrentHijriDate()
+    } catch (e: Exception) {
+        "التقويم الهجري"
     }
 }
