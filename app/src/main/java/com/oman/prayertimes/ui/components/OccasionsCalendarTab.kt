@@ -65,8 +65,8 @@ fun OccasionsCalendarTab(
     val arabicLocale = remember { Locale("ar") }
     val monthTitle = remember(currentMonth) {
         val gMonthName = currentMonth.month.getDisplayName(TextStyle.FULL, arabicLocale)
-        val firstDayHijrah = HijrahChronology.INSTANCE.date(currentMonth.atDay(1))
-        val lastDayHijrah = HijrahChronology.INSTANCE.date(currentMonth.atEndOfMonth())
+        val firstDayHijrah = HijriOccasionsRepository.toHijri(currentMonth.atDay(1))
+        val lastDayHijrah = HijriOccasionsRepository.toHijri(currentMonth.atEndOfMonth())
         val hStartMonth = HijriOccasionsRepository.hijriMonthNameAr(firstDayHijrah.get(ChronoField.MONTH_OF_YEAR))
         val hEndMonth = HijriOccasionsRepository.hijriMonthNameAr(lastDayHijrah.get(ChronoField.MONTH_OF_YEAR))
         val hYear = lastDayHijrah.get(ChronoField.YEAR)
@@ -206,7 +206,7 @@ fun OccasionsCalendarTab(
                                             .aspectRatio(0.95f)
                                     )
                                 } else {
-                                    val hijrahDate = HijrahChronology.INSTANCE.date(date)
+                                    val hijrahDate = HijriOccasionsRepository.toHijri(date)
                                     val hijriDay = hijrahDate.get(ChronoField.DAY_OF_MONTH)
                                     val hasOccasion = HijriOccasionsRepository.getOccasionsOnDate(date).isNotEmpty() ||
                                         OmanOccasionsRepository.getOccasionsOnDate(date).isNotEmpty()
