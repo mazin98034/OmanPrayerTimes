@@ -37,7 +37,9 @@ import com.oman.prayertimes.data.model.DailyPrayerTimes
 import com.oman.prayertimes.data.model.OmanWilayat
 import com.oman.prayertimes.data.model.OmanWilayatsRepository
 import com.oman.prayertimes.data.remote.MaraPrayerScraper
+import com.oman.prayertimes.notifications.AdhanSounds
 import com.oman.prayertimes.notifications.PrayerNotificationHelper
+import com.oman.prayertimes.utils.SoundPreviewPlayer
 import com.oman.prayertimes.utils.LocationHelper
 import com.oman.prayertimes.utils.TimeFormatHelper
 import com.oman.prayertimes.widget.PrayerWidgetProvider
@@ -60,37 +62,6 @@ fun PrayerAppScreen() {
 
     val notifEnabled by storage.notifEnabled.collectAsState(initial = true)
     val notifSoundType by storage.notifSoundType.collectAsState(initial = "DEFAULT")
-    val customSoundUri by storage.customSoundUri.collectAsState(initial = null)
-    val customSoundName by storage.customSoundName.collectAsState(initial = null)
-
-    fun extractDisplayName(uri: Uri): String {
-        return runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) cursor.getString(idx) else null
-                } else null
-            }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "ملف صوتي مخصص")
-    }
-
-    val pickAudioLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                }
-                val name = extractDisplayName(uri)
-                storage.setCustomSound(uri.toString(), name)
-                savedTimes?.let { PrayerNotificationHelper.scheduleAllPrayers(context, it) }
-            }
-        }
-    }
     val notifDurationMin by storage.notifDurationMin.collectAsState(initial = 5)
     val notifFajr by storage.notifFajr.collectAsState(initial = true)
     val notifDhuhr by storage.notifDhuhr.collectAsState(initial = true)
@@ -354,10 +325,6 @@ fun PrayerAppScreen() {
                             scope.launch {
                                 storage.setNotifSoundType(type)
                             }
-                        },
-                        customSoundName = customSoundName,
-                        onPickCustomSound = {
-                            pickAudioLauncher.launch(arrayOf("audio/*"))
                         },
                         onChangeDurationMin = { mins ->
                             scope.launch {
@@ -637,13 +604,34 @@ fun SyncAndAdhanSettingsTab(
     onManualSync: () -> Unit,
     onToggleNotifEnabled: (Boolean) -> Unit,
     onChangeSoundType: (String) -> Unit,
-    customSoundName: String? = null,
-    onPickCustomSound: () -> Unit = {},
     onChangeDurationMin: (Int) -> Unit,
     onTogglePrayerNotif: (String, Boolean) -> Unit,
     onTestNotification: () -> Unit
 ) {
     val tealPrimary = Color(0xFF0B5D51)
+    val soundContext = LocalContext.current
+    val previewPlayer = remember { SoundPreviewPlayer(soundContext) }
+    var playingKey by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) { onDispose { previewPlayer.stop() } }
+
+    fun togglePreview(key: String, uriString: String?) {
+        if (playingKey == key) {
+            previewPlayer.stop()
+            playingKey = null
+        } else {
+            playingKey = key
+            previewPlayer.play(
+                uriString,
+                onComplete = { playingKey = null },
+                onError = { msg ->
+                    playingKey = null
+                    android.widget.Toast.makeText(soundContext, msg, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+    val effectiveSound = if (soundType == "SILENT" || AdhanSounds.find(soundType) != null) soundType else "DEFAULT"
+
     val lastSyncFormatted = remember(times?.lastUpdated) {
         if (times?.lastUpdated != null && times.lastUpdated > 0L) {
             SimpleDateFormat("dd/MM/yyyy - hh:mm a", Locale("ar")).format(Date(times.lastUpdated))
@@ -679,69 +667,29 @@ fun SyncAndAdhanSettingsTab(
                     if (notifEnabled) {
                         HorizontalDivider()
                         Text("صوت الإشعار:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        val soundOptions = listOf(
-                            "DEFAULT" to "صوت الإشعارات الافتراضي",
-                            "ALARM" to "نغمة تنبيه عالية",
-                            "CUSTOM" to "ملف صوتي من الهاتف",
-                            "SILENT" to "صامت (بدون صوت)"
+                        SoundOptionRow(
+                            label = "صوت الإشعارات الافتراضي",
+                            selected = effectiveSound == "DEFAULT",
+                            onSelect = { onChangeSoundType("DEFAULT") },
+                            isPlaying = playingKey == "DEFAULT",
+                            onTogglePreview = { togglePreview("DEFAULT", null) }
                         )
-                        soundOptions.forEach { (key, label) ->
-                            val selectKey = {
-                                if (key == "CUSTOM" && customSoundName == null) onPickCustomSound()
-                                else onChangeSoundType(key)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectKey() }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = soundType == key,
-                                    onClick = { selectKey() }
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(label, fontSize = 14.sp)
-                            }
-                            if (key == "CUSTOM" && soundType == "CUSTOM") {
-                                Surface(
-                                    color = Color(0xFFF4F7F6),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 40.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "الملف الحالي:",
-                                                fontSize = 12.sp,
-                                                color = Color.Gray
-                                            )
-                                            Text(
-                                                text = customSoundName ?: "لم يتم اختيار ملف بعد",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Button(
-                                            onClick = onPickCustomSound,
-                                            colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
-                                        ) {
-                                            Text("تغيير الملف", fontSize = 12.sp)
-                                        }
-                                    }
+                        AdhanSounds.all.forEach { sound ->
+                            SoundOptionRow(
+                                label = sound.label,
+                                selected = effectiveSound == sound.key,
+                                onSelect = { onChangeSoundType(sound.key) },
+                                isPlaying = playingKey == sound.key,
+                                onTogglePreview = {
+                                    togglePreview(sound.key, AdhanSounds.uri(soundContext, sound).toString())
                                 }
-                            }
+                            )
                         }
+                        SoundOptionRow(
+                            label = "صامت (بدون صوت)",
+                            selected = effectiveSound == "SILENT",
+                            onSelect = { onChangeSoundType("SILENT") }
+                        )
 
                         HorizontalDivider()
                         Text("مدة بقاء الإشعار على الشاشة:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -872,4 +820,34 @@ private fun calculateNextPrayer(times: DailyPrayerTimes): Pair<String, String> {
         }
     }
     return "الفجر" to "غداً"
+}
+
+@Composable
+private fun SoundOptionRow(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    isPlaying: Boolean = false,
+    onTogglePreview: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect() }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(label, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        if (onTogglePreview != null) {
+            IconButton(onClick = onTogglePreview) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "إيقاف" else "استماع",
+                    tint = Color(0xFF0B5D51)
+                )
+            }
+        }
+    }
 }
