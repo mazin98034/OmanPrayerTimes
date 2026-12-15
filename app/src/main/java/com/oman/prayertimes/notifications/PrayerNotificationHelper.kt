@@ -25,20 +25,22 @@ import java.util.Calendar
 object PrayerNotificationHelper {
 
     private const val CHANNEL_DEFAULT = "adhan_channel_default"
-    private const val CHANNEL_ALARM = "adhan_channel_alarm"
     private const val CHANNEL_SILENT = "adhan_channel_silent"
 
-    private fun customChannelId(uriString: String): String {
-        val hash = kotlin.math.abs(uriString.hashCode())
-        return "adhan_channel_custom_$hash"
-    }
+    private fun adhanChannelId(sound: AdhanSound): String = "adhan_channel_sound_${sound.key.lowercase()}"
 
-    fun ensureChannels(context: Context, customSoundUri: Uri? = null) {
+    fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+            // حذف قنوات الخيارات القديمة (نغمة التنبيه العالية والملف المخصص)
+            nm.deleteNotificationChannel("adhan_channel_alarm")
+            nm.notificationChannels
+                .filter { it.id.startsWith("adhan_channel_custom_") }
+                .forEach { nm.deleteNotificationChannel(it.id) }
+
             val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val defaultAttr = AudioAttributes.Builder()
+            val soundAttr = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
@@ -47,22 +49,7 @@ object PrayerNotificationHelper {
                 "تنبيهات الأذان (صوت الإشعارات)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                setSound(defaultUri, defaultAttr)
-                enableVibration(true)
-            }
-
-            val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            val alarmAttr = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            val chAlarm = NotificationChannel(
-                CHANNEL_ALARM,
-                "تنبيهات الأذان (نغمة تنبيه عالية)",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                setSound(alarmUri, alarmAttr)
+                setSound(defaultUri, soundAttr)
                 enableVibration(true)
             }
 
@@ -75,27 +62,24 @@ object PrayerNotificationHelper {
                 enableVibration(false)
             }
 
-            nm.createNotificationChannels(listOf(chDefault, chAlarm, chSilent))
-
-            if (customSoundUri != null) {
-                val chCustom = NotificationChannel(
-                    customChannelId(customSoundUri.toString()),
-                    "تنبيهات الأذان (ملف صوتي مخصص)",
+            val adhanChannels = AdhanSounds.all.map { sound ->
+                NotificationChannel(
+                    adhanChannelId(sound),
+                    "تنبيهات الأذان (${sound.label})",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    setSound(customSoundUri, alarmAttr)
+                    setSound(AdhanSounds.uri(context, sound), soundAttr)
                     enableVibration(true)
                 }
-                nm.createNotificationChannel(chCustom)
             }
+
+            nm.createNotificationChannels(listOf(chDefault, chSilent) + adhanChannels)
         }
     }
 
     suspend fun scheduleAllPrayers(context: Context, times: DailyPrayerTimes) {
         val storage = PrayerStorage(context)
-        val customUriStr = storage.customSoundUri.first()
-        val parsedCustomUri = customUriStr?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        ensureChannels(context, parsedCustomUri)
+        ensureChannels(context)
 
         val enabled = storage.notifEnabled.first()
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -175,15 +159,13 @@ object PrayerNotificationHelper {
 
         val storage = PrayerStorage(context)
         val soundType = storage.notifSoundType.first()
-        val customUriStr = storage.customSoundUri.first()
-        val customUri = customUriStr?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val durationMin = storage.notifDurationMin.first()
 
-        ensureChannels(context, if (soundType == "CUSTOM") customUri else null)
+        ensureChannels(context)
 
+        val adhanSound = AdhanSounds.find(soundType)
         val channelId = when {
-            soundType == "CUSTOM" && customUri != null -> customChannelId(customUri.toString())
-            soundType == "ALARM" -> CHANNEL_ALARM
+            adhanSound != null -> adhanChannelId(adhanSound)
             soundType == "SILENT" -> CHANNEL_SILENT
             else -> CHANNEL_DEFAULT
         }
@@ -204,10 +186,6 @@ object PrayerNotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(contentPending)
             .setAutoCancel(true)
-
-        if (soundType == "CUSTOM" && customUri != null) {
-            builder.setSound(customUri)
-        }
 
         if (durationMin > 0) {
             builder.setTimeoutAfter(durationMin * 60 * 1000L)
